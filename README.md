@@ -1,171 +1,174 @@
-# PDF RAG Chatbot
+# CampusAssist AI — Your Intelligent University Companion
 
-**Live Demo:** 
-👉 https://rag-chatbot-otcfoy7nvekby3tmmxycba.streamlit.app/
+[![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)](https://www.python.org/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.32+-red?logo=streamlit)](https://streamlit.io/)
+[![LangChain](https://img.shields.io/badge/LangChain-0.1+-green)](https://www.langchain.com/)
+[![Groq](https://img.shields.io/badge/Groq-Ultra_Fast_Inference-orange)](https://groq.com/)
+[![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-purple)](https://www.trychroma.com/)
+[![License](https://img.shields.io/badge/License-MIT-lightgrey)](LICENSE)
 
-🎥 Demo
-
-<p align="center">
-  <img src="demo.gif" width="800">
-</p>
-
-A conversational AI chatbot that lets you upload PDFs and ask questions about them. Built with Retrieval-Augmented Generation (RAG), it retrieves the most relevant chunks from your documents, reranks them for accuracy, and generates structured answers using LLaMA 3.3 70B via Groq.
-
-![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.x-red?logo=streamlit)
-![LangChain](https://img.shields.io/badge/LangChain-0.x-green)
-![Groq](https://img.shields.io/badge/Groq-LLaMA_3.3_70B-orange)
-![License](https://img.shields.io/badge/License-MIT-lightgrey)
+**CampusAssist AI** is a production-grade, enterprise-ready academic AI companion and document intelligence platform. Built on an advanced Retrieval-Augmented Generation (RAG) architecture with multi-stage reranking, it empowers students, researchers, faculty, and academic administrators to upload official university documents—including course syllabi, academic regulations, examination guidelines, student handbooks, campus notices, and placement guidelines—and receive instant, verified answers with full page-level source transparency.
 
 ---
 
-## Features
+## 🏛️ Comprehensive Feature Suite
 
-- **Multi-PDF support** — upload and index multiple PDFs in a single session
-- **Smart Mode** — answers using document context, falls back to general knowledge when needed
-- **Strict Mode** — answers strictly from the uploaded documents, no external knowledge
-- **Reranking pipeline** — BGE cross-encoder reranker on top of MMR retrieval for higher precision
-- **Streaming responses** — token-by-token output with a live typing cursor
-- **Query-type detection** — automatically detects compare, summarize, definition, explain, or general queries and formats the answer accordingly
-- **Source attribution** — shows which file and page each answer was pulled from, grouped by document
-- **Chat export** — download the full conversation as a `.txt` file
+### 1. Document Management System (Campus Document Hub)
+- **Multi-PDF Uploading & Indexing:** Batch upload and process university documents into ChromaDB.
+- **Persistent Document Registry:** Automatically tracks filenames, page counts, chunk distributions, file sizes, and indexing timestamps across application restarts.
+- **Safe Granular Document Deletion:** Remove individual documents and purge their associated vectors from ChromaDB without wiping or disturbing other indexed materials.
+- **Duplicate Prevention:** Automatically flags and prevents redundant re-indexing of previously processed files.
+- **Robust Ingestion Pipeline:** Gracefully handles corrupted, 0-byte, password-protected, or unextractable scanned PDFs.
 
----
+### 2. Advanced RAG & Source Transparency
+- **Dense Embedding Generation:** SentenceTransformers `all-MiniLM-L6-v2` generates high-dimensional embeddings for dense vector representation.
+- **Two-Stage Precision Retrieval:**
+  1. *First-stage MMR (Maximal Marginal Relevance)* vector search optimizes for both query relevance and topical diversity.
+  2. *Second-stage Cross-Encoder Reranker* (`BAAI/bge-reranker-base`) scores and ranks top-scoring chunks for maximum accuracy.
+- **Transparent Source Attribution:** Every response includes verifiable citations displaying original PDF filename, page number, and text excerpt.
+- **Dual Answering Modes:**
+  - **Smart Mode:** Combines document context with general academic guidance when appropriate, explicitly labeling non-official explanations.
+  - **Strict Mode:** Constrains answers exclusively to the uploaded documents—strictly refusing to invent or speculate on institutional rules.
 
-## How It Works
+### 3. Conversation Management & History
+- **New Chat Session:** Start fresh academic consultations with one click.
+- **Auto-Generated Inquiries:** Automatically generates session titles based on the student's initial question.
+- **Persistent Conversation History:** Browse, resume, or delete past academic consultation sessions stored locally.
+- **Dynamic Suggested Follow-ups:** Proactively suggests relevant follow-up questions tailored to student inquiries (attendance rules, grading, syllabus prerequisites, exam procedures).
+- **Official Transcript Export:** Download complete consultation sessions formatted as timestamped plain text (`.txt`).
 
-```
-User Query
-    |
-Query Classifier --> Format Instructions
-    |
-History-Aware Query Rewriter  (LLaMA 3.3 via Groq)
-    |
-MMR Retriever  (ChromaDB + all-MiniLM-L6-v2)
-fetch_k=40 --> k=20
-    |
-BGE Reranker  (BAAI/bge-reranker-base)
-    |
-Top 5 Chunks
-    |
-Answer Generation  (LLaMA 3.3 70B via Groq)
-    |
-Streaming Response + Source Expander
-```
+### 4. Academic Intelligence Dashboard
+- **Live Knowledge Analytics:** Displays total indexed documents, total pages, vector chunks, and total questions asked.
+- **Recent Activity Tracking:** Summarizes recently indexed materials and active conversation sessions.
+- **Authentic Data Only:** All metrics reflect live, calculated application data from ChromaDB and session registries.
 
-1. **Ingest** — PDFs are loaded with `PyPDFLoader`, split into 800-token chunks with 150-token overlap, embedded with `all-MiniLM-L6-v2`, and stored in ChromaDB.
-
-2. **Retrieve** — On each query, chat history is used to rewrite the question into a clear standalone query. MMR retrieval fetches 40 candidates, filters to 20 for diversity, then the BGE cross-encoder reranks and returns the top 5.
-
-3. **Generate** — The top chunks are passed to LLaMA 3.3 70B via Groq along with the detected query type and structured format instructions. The response streams token by token.
-
-4. **Sources** — Retrieved chunks are grouped by source file and shown with page numbers and text excerpts in a collapsible expander.
-
----
-
-## Project Structure
-
-```
-rag-chatbot/
-├── app.py              # Streamlit UI — chat interface, sidebar, export
-├── rag_chain.py        # RAG pipeline — retriever, reranker, LLM chain
-├── ingest.py           # PDF ingestion — load, chunk, embed, store
-├── requirements.txt    # Python dependencies
-├── .env                # API keys (not committed)
-├── .gitignore
-└── README.md
-```
+### 5. Smart Academic Study & Exam Preparation Tools
+- 📑 **Document Summarizer:** Synthesizes executive summaries, module breakdowns, core academic regulations, and actionable takeaways.
+- 🎯 **Exam Preparation Assistant:** Generates self-assessment practice material based strictly on uploaded documents:
+  - 5 High-Yield MCQs with Answer Keys and Academic Rationales.
+  - Short-Answer Conceptual and Long Analytical Questions.
+  - Quick-Recall Flashcard & Revision Sheets.
+  - *Clearly stamped as AI-generated practice material to distinguish from official university examinations.*
+- 🔍 **Key Information Extractor:** Formats structured tables of critical academic dates, subject prerequisites, and attendance/passing eligibility.
+- 💡 **Study Mentor & Concept Explainer:** Translates complex regulations and theoretical concepts into plain language with campus scenarios.
 
 ---
 
-## Getting Started
+## 🏗️ Technical Architecture & Pipeline
 
-### 1. Clone the repo
+```
+                                  [ Campus Document Upload ]
+                                              │
+                                              ▼
+                             [ PyPDFLoader Text & Page Extraction ]
+                                              │
+                                              ▼
+                        [ RecursiveCharacterTextSplitter (800 / 150) ]
+                                              │
+                                              ▼
+                       [ HuggingFace Embeddings (all-MiniLM-L6-v2) ]
+                                              │
+                                              ▼
+                               [ Persistent ChromaDB Storage ]
+                                              │
+────────────────────────────────────────────────────────────────────────────────────────
+                                     [ Student Query ]
+                                              │
+                       ┌──────────────────────┴──────────────────────┐
+                       ▼                                             ▼
+             [ Query Classifier ]                    [ History-Aware Rewriter ]
+        (Summarize, Compare, etc.)                    (Reformulates with Chat History)
+                       │                                             │
+                       │                                             ▼
+                       │                                 [ ChromaDB MMR Retriever ]
+                       │                                             │
+                       │                                             ▼
+                       │                              [ BGE Cross-Encoder Reranker ]
+                       │                                   (Top Ranked Chunks)
+                       │                                             │
+                       └──────────────────────┬──────────────────────┘
+                                              ▼
+                         [ Groq LLM Generation & Token Streaming ]
+                               (openai/gpt-oss-120b)
+                                              │
+                                              ▼
+                   [ Structured Academic Answer + Verified Citations ]
+```
 
+---
+
+## 📁 Project Structure
+
+```
+CampusAssist_AI/
+├── app.py                      # Root launcher script
+├── requirements.txt            # Frozen Python dependencies
+├── .env.example                # Environment configuration template
+├── README.md                   # Main project documentation
+├── test_campusassist.py        # Automated test verification suite
+└── rag-chatbot/
+    ├── app.py                  # Streamlit academic interface & multi-view navigation
+    ├── ingest.py               # Document processing, chunking & ChromaDB indexing
+    ├── rag_chain.py            # RAG pipeline, history-aware rewriter, BGE reranker
+    ├── document_manager.py     # Document library, metadata registry & vector deletion
+    ├── conversation_manager.py # Chat sessions, persistence, follow-ups & export
+    ├── academic_tools.py       # Summarizer, exam prep generator, info extractor
+    ├── requirements.txt        # Sub-module dependency manifest
+    ├── .env.example            # Sub-module environment template
+    ├── .gitignore              # Exclusion rules (secrets, venv, databases)
+    ├── chroma_db/              # ChromaDB vector database directory
+    └── data/                   # Local registries (documents_meta, conversations)
+```
+
+---
+
+## 🚀 Installation & Execution
+
+### 1. Prerequisites
+- Python 3.10 or 3.11.
+- A free Groq API key from [console.groq.com](https://console.groq.com).
+
+### 2. Environment Setup
 ```bash
-git clone https://github.com/snigdha031/rag-chatbot.git
+# Navigate to project folder
 cd rag-chatbot
-```
 
-### 2. Create a virtual environment
+# Activate virtual environment
+# Windows (PowerShell):
+.\venv\Scripts\Activate.ps1
+# macOS / Linux:
+source venv/bin/activate
 
-```bash
-python -m venv venv
-source venv/bin/activate        # Mac/Linux
-venv\Scripts\activate           # Windows
-```
-
-### 3. Install dependencies
-
-```bash
+# Install dependencies (if not already installed)
 pip install -r requirements.txt
 ```
 
-### 4. Set up environment variables
-
-Create a `.env` file in the root directory:
-
+### 3. Configure API Credentials
+Create a `.env` file in the project folder:
 ```env
-GROQ_API_KEY=your_groq_api_key_here
+GROQ_API_KEY=your_actual_groq_api_key_here
+
+# Optional: Override the Groq model (defaults to openai/gpt-oss-120b)
+GROQ_MODEL=openai/gpt-oss-120b
 ```
 
-Get your free Groq API key at [console.groq.com](https://console.groq.com).
-
-### 5. Run the app
-
+### 4. Launch CampusAssist AI
+Run the Streamlit application:
 ```bash
 streamlit run app.py
 ```
+Open your browser at `http://localhost:8501`.
 
 ---
 
-## Configuration
+## 🔒 Security & Reliability Guarantee
 
-| Setting | Default | Description |
-|---|---|---|
-| Embedding model | `all-MiniLM-L6-v2` | HuggingFace sentence transformer |
-| Reranker model | `BAAI/bge-reranker-base` | Cross-encoder reranker |
-| LLM | `llama-3.3-70b-versatile` | Via Groq API |
-| Chunk size | `800` tokens | With `150` token overlap |
-| MMR fetch_k | `40` | Candidates fetched before MMR |
-| MMR k | `20` | After MMR diversity filter |
-| Reranker top_k | `5` | Final chunks passed to LLM |
+1. **Zero Secret Leakage:** `GROQ_API_KEY` is loaded exclusively through `python-dotenv` and is never logged, printed, or rendered in UI deltas.
+2. **Git Exclusion:** `.env`, local chat histories (`data/`), and ChromaDB persistent storage directories are excluded via `.gitignore`.
+3. **Safe Vector Purging:** Removing a document deletes only its corresponding vector chunks, keeping other indexed materials intact.
+4. **Offline Resilience:** Document metadata and conversation histories persist locally without relying on external cloud databases.
 
 ---
 
-## Deployment
-
-### Streamlit Community Cloud (free)
-
-1. Push the repo to GitHub
-2. Go to [share.streamlit.io](https://share.streamlit.io)
-3. Connect your GitHub repo
-4. Add your API key under **Settings > Secrets**:
-
-```toml
-GROQ_API_KEY = "your_groq_api_key_here"
-```
-
-5. Click Deploy — your app gets a public URL instantly
-
-> **Note:** ChromaDB persists to disk. On Streamlit Cloud the filesystem resets on each reboot, so uploaded PDFs will need to be re-indexed after the app restarts. For persistent storage across restarts, swap ChromaDB for a hosted vector DB like Pinecone or Qdrant Cloud.
-
----
-
-## Tech Stack
-
-| Layer | Tool |
-|---|---|
-| UI | Streamlit |
-| LLM | LLaMA 3.3 70B via Groq |
-| Orchestration | LangChain |
-| Embeddings | all-MiniLM-L6-v2 (HuggingFace) |
-| Vector store | ChromaDB |
-| Reranker | BAAI/bge-reranker-base |
-| PDF loading | PyPDFLoader |
-
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE) for details.
+## 📄 License
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
