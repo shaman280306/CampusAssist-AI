@@ -1,4 +1,4 @@
-# CampusAssist AI — Your Intelligent University Companion
+# CampusAssist AI — The University Intelligence OS
 
 [![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.32+-red?logo=streamlit)](https://streamlit.io/)
@@ -7,168 +7,195 @@
 [![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-purple)](https://www.trychroma.com/)
 [![License](https://img.shields.io/badge/License-MIT-lightgrey)](LICENSE)
 
-**CampusAssist AI** is a production-grade, enterprise-ready academic AI companion and document intelligence platform. Built on an advanced Retrieval-Augmented Generation (RAG) architecture with multi-stage reranking, it empowers students, researchers, faculty, and academic administrators to upload official university documents—including course syllabi, academic regulations, examination guidelines, student handbooks, campus notices, and placement guidelines—and receive instant, verified answers with full page-level source transparency.
+> **"One Intelligence. Every Academic Possibility."**  
+> *Your Knowledge. Your Learning. Your Academic Universe.*
 
 ---
 
-## 🏛️ Comprehensive Feature Suite
+## 🏛️ Executive Product Overview
 
-### 1. Document Management System (Campus Document Hub)
-- **Multi-PDF Uploading & Indexing:** Batch upload and process university documents into ChromaDB.
-- **Persistent Document Registry:** Automatically tracks filenames, page counts, chunk distributions, file sizes, and indexing timestamps across application restarts.
-- **Safe Granular Document Deletion:** Remove individual documents and purge their associated vectors from ChromaDB without wiping or disturbing other indexed materials.
-- **Duplicate Prevention:** Automatically flags and prevents redundant re-indexing of previously processed files.
-- **Robust Ingestion Pipeline:** Gracefully handles corrupted, 0-byte, password-protected, or unextractable scanned PDFs.
+**CampusAssist AI** is a next-generation University Intelligence Operating System that transforms institutional documents—curriculum maps, academic regulations, examination guidelines, student handbooks, and placement notices—into an active, interconnected knowledge environment.
 
-### 2. Advanced RAG & Source Transparency
-- **Dense Embedding Generation:** SentenceTransformers `all-MiniLM-L6-v2` generates high-dimensional embeddings for dense vector representation.
-- **Two-Stage Precision Retrieval:**
-  1. *First-stage MMR (Maximal Marginal Relevance)* vector search optimizes for both query relevance and topical diversity.
-  2. *Second-stage Cross-Encoder Reranker* (`BAAI/bge-reranker-base`) scores and ranks top-scoring chunks for maximum accuracy.
-- **Transparent Source Attribution:** Every response includes verifiable citations displaying original PDF filename, page number, and text excerpt.
-- **Dual Answering Modes:**
-  - **Smart Mode:** Combines document context with general academic guidance when appropriate, explicitly labeling non-official explanations.
-  - **Strict Mode:** Constrains answers exclusively to the uploaded documents—strictly refusing to invent or speculate on institutional rules.
-
-### 3. Conversation Management & History
-- **New Chat Session:** Start fresh academic consultations with one click.
-- **Auto-Generated Inquiries:** Automatically generates session titles based on the student's initial question.
-- **Persistent Conversation History:** Browse, resume, or delete past academic consultation sessions stored locally.
-- **Dynamic Suggested Follow-ups:** Proactively suggests relevant follow-up questions tailored to student inquiries (attendance rules, grading, syllabus prerequisites, exam procedures).
-- **Official Transcript Export:** Download complete consultation sessions formatted as timestamped plain text (`.txt`).
-
-### 4. Academic Intelligence Dashboard
-- **Live Knowledge Analytics:** Displays total indexed documents, total pages, vector chunks, and total questions asked.
-- **Recent Activity Tracking:** Summarizes recently indexed materials and active conversation sessions.
-- **Authentic Data Only:** All metrics reflect live, calculated application data from ChromaDB and session registries.
-
-### 5. Smart Academic Study & Exam Preparation Tools
-- 📑 **Document Summarizer:** Synthesizes executive summaries, module breakdowns, core academic regulations, and actionable takeaways.
-- 🎯 **Exam Preparation Assistant:** Generates self-assessment practice material based strictly on uploaded documents:
-  - 5 High-Yield MCQs with Answer Keys and Academic Rationales.
-  - Short-Answer Conceptual and Long Analytical Questions.
-  - Quick-Recall Flashcard & Revision Sheets.
-  - *Clearly stamped as AI-generated practice material to distinguish from official university examinations.*
-- 🔍 **Key Information Extractor:** Formats structured tables of critical academic dates, subject prerequisites, and attendance/passing eligibility.
-- 💡 **Study Mentor & Concept Explainer:** Translates complex regulations and theoretical concepts into plain language with campus scenarios.
+Engineered with a **two-stage precision retrieval pipeline (ChromaDB MMR + BAAI BGE Cross-Encoder Reranker)** and powered by **Groq high-speed LLM inference (`openai/gpt-oss-120b`)**, CampusAssist AI bridges the gap between institutional compliance, active learning, and student success.
 
 ---
 
-## 🏗️ Technical Architecture & Pipeline
+## 🌌 The 10 Core Intelligence Modules
+
+### 1. ⚡ Campus Command Centre
+The central academic flight deck. Provides real-time metrics (verified documents, total pages, vector chunks, inquiries, workspaces, and generated study assets), recent consultation activity, and an interactive **Natural Language AI Command Bar** that classifies and routes student objectives directly into target modules.
+
+### 2. 🧠 CampusMind: The Knowledge Universe
+A semantic document discovery engine. Allows natural language semantic search across the entire ChromaDB vector store, returning exact matching passages with similarity scores. Organizes documents into academic collections (*Academic Regulations, Course Syllabi, Lab Manuals, Examination Guidelines*).
+
+### 3. 💬 AI Assistant & Evidence Intelligence
+Document-grounded question answering with three distinct evidence tiers:
+- `[DOCUMENT VERIFIED]`: Factual assertions directly citing uploaded documents with original PDF filenames and page numbers.
+- `[GENERAL ACADEMIC GUIDANCE]`: Clearly labeled non-official guidance when Smart Mode provides general academic explanations.
+- `[INSUFFICIENT DOCUMENT EVIDENCE]`: Explicit disclaimer when information is absent, preventing hallucinations.
+- Features real-time token streaming, query categorization, dynamic follow-up suggestions, and transcript export.
+
+### 4. 📚 Document Library & Management Hub
+Manages institutional documentation with SHA-256 content deduplication, automatic metadata synchronization, collection tagging, and safe granular vector deletion (purging an individual document's vectors without disturbing the rest of the database).
+
+### 5. 🛠️ StudyForge AI: The Academic Learning Studio
+Transforms passive documents into active learning material:
+- **Intelligent PDF Summarizer**: Executive briefs, in-depth breakdowns, section/module summaries, and key formula extractions.
+- **Structured Notes Generator**: Exam-oriented outlines, quick-revision bullet points, formula sheets, and viva notes with one-click `.txt` downloads.
+- **Intelligent MCQ Generator & Mock Exam**: Customizable question count and difficulty (*Easy, Medium, Difficult*), complete with a mock test runner, automated scoring, and academic explanations.
+- **Interactive Flashcards Deck**: Generates and locally persists definition/formula flip-cards.
+- **Viva Voce Mode**: Tiered oral examination preparation (*Fundamental, Intermediate, Advanced, and Tricky Examiner Questions*).
+
+### 6. 🔬 ResearchPilot: AI Research Workspace
+An academic research workspace designed for complex comparative analysis:
+- **Multi-Document Comparative Evaluation**: Select any two indexed documents to produce a structured comparative evaluation matrix (*Scope, Regulatory Approaches, Key Provisions, Limitations, Divergences*).
+- **Research Evidence Matrix**: Extracts research objectives, methodologies, findings, and page citations into clean markdown tables.
+- **Research Session Saver**: Persists research inquiries, document sets, and comparative analyses locally.
+
+### 7. 📡 Academic Radar: Deadline & Event Intelligence
+Scans uploaded documents to identify critical dates, examination schedules, assignment deadlines, and condonation submission windows:
+- **Verification Workflow**: Students review identified dates and choose to **Confirm**, **Edit**, or **Reject** them.
+- **Chronological Academic Timeline**: Visual timeline of confirmed deadlines.
+- **Standard iCalendar (`.ics`) Export**: One-click download compatible with Google Calendar, Apple Calendar, and Microsoft Outlook.
+
+### 8. 🕸️ Knowledge Graph Visualizer
+Extracts entities (*Documents, Subjects, Core Concepts, Regulations*) and their semantic relationships (*governed_by, part_of, explains, requires, relates_to*). Renders an interactive HTML5 Vis.js network canvas featuring physics simulation, pan, zoom, node selection, and an entity detail inspector.
+
+### 9. 🗂️ Memory Workspace: Context Isolation
+Allows students to create isolated workspaces (e.g. *"Semester 6"*, *"Soft Computing"*, *"Exam Ordinances"*). Documents and study materials assigned to a workspace remain contextually isolated.
+
+### 10. 🎯 Student Productivity Studio
+Personal student productivity suite:
+- **Markdown Notes Manager**: Write, organize, and filter personal study notes.
+- **Revision Planner**: Track revision goals with target completion dates and checkboxes.
+- **Pomodoro Focus Timer**: Deep-focus study timer intervals (25-min study / 5-min break).
+
+---
+
+## 🏗️ Technical Architecture & Precision RAG Pipeline
 
 ```
-                                  [ Campus Document Upload ]
-                                              │
-                                              ▼
-                             [ PyPDFLoader Text & Page Extraction ]
-                                              │
-                                              ▼
+                                [ University PDF Documents ]
+                                             │
+                                             ▼
+                             [ PyPDFLoader Text & Page Parser ]
+                                             │
+                                             ▼
                         [ RecursiveCharacterTextSplitter (800 / 150) ]
-                                              │
-                                              ▼
+                                             │
+                                             ▼
                        [ HuggingFace Embeddings (all-MiniLM-L6-v2) ]
-                                              │
-                                              ▼
-                               [ Persistent ChromaDB Storage ]
-                                              │
-────────────────────────────────────────────────────────────────────────────────────────
-                                     [ Student Query ]
-                                              │
-                       ┌──────────────────────┴──────────────────────┐
-                       ▼                                             ▼
-             [ Query Classifier ]                    [ History-Aware Rewriter ]
-        (Summarize, Compare, etc.)                    (Reformulates with Chat History)
-                       │                                             │
-                       │                                             ▼
-                       │                                 [ ChromaDB MMR Retriever ]
-                       │                                             │
-                       │                                             ▼
-                       │                              [ BGE Cross-Encoder Reranker ]
-                       │                                   (Top Ranked Chunks)
-                       │                                             │
-                       └──────────────────────┬──────────────────────┘
-                                              ▼
-                         [ Groq LLM Generation & Token Streaming ]
-                               (openai/gpt-oss-120b)
-                                              │
-                                              ▼
-                   [ Structured Academic Answer + Verified Citations ]
+                                             │
+                                             ▼
+                         [ Persistent ChromaDB Vector Storage ]
+                                             │
+───────────────────────────────────────────────────────────────────────────────────────
+                                    [ Student Query ]
+                                             │
+                      ┌──────────────────────┴──────────────────────┐
+                      ▼                                             ▼
+            [ Query Classifier ]                    [ History-Aware Rewriter ]
+       (Compare, Summarize, etc.)                  (Contextualize Follow-Ups)
+                      │                                             │
+                      │                                             ▼
+                      │                                 [ ChromaDB MMR Retriever ]
+                      │                                    (fetch_k=40, k=20)
+                      │                                             │
+                      │                                             ▼
+                      │                              [ BGE Cross-Encoder Reranker ]
+                      │                                 (BAAI/bge-reranker-base)
+                      │                                             │
+                      └──────────────────────┬──────────────────────┘
+                                             ▼
+                          [ Groq LLM Generation & Token Streaming ]
+                                    (openai/gpt-oss-120b)
+                                             │
+                                             ▼
+                     [ Structured Academic Answer + Evidence Badges ]
+                     [ Transparent Document & Page-Level Citations ]
 ```
 
 ---
 
-## 📁 Project Structure
+## 🎨 Visual Identity: Midnight Intelligence Interface
+
+The interface is engineered with a bespoke aesthetic designed for focus and modern AI SaaS elegance:
+- **Primary Background:** `#080D19` (Deep Obsidian)
+- **Secondary Background:** `#0D1526` (Midnight Navy)
+- **Elevated Surfaces:** `#111C30` and `#17243A` with subtle glassmorphic transparency
+- **Accents:** `#4F8CFF` (Electric Blue) & `#21D4FD` (Cyber Cyan)
+- **Highlights:** `#8B9CFF` (Indigo Glow)
+- **Typography:** Inter, Manrope, and JetBrains Mono
+- **Theme Switcher:** Includes both **Midnight Intelligence (Dark)** and **Academic Light** modes.
+
+---
+
+## 📁 Repository Structure
 
 ```
 CampusAssist_AI/
-├── app.py                      # Root launcher script
-├── requirements.txt            # Frozen Python dependencies
-├── .env.example                # Environment configuration template
-├── README.md                   # Main project documentation
-├── test_campusassist.py        # Automated test verification suite
+├── app.py                      # Root application launcher
+├── requirements.txt            # Frozen dependency manifest
+├── .env.example                # Environment variables template
+├── README.md                   # Master product documentation
+├── test_campusassist_os.py     # 9-point OS automated test suite
 └── rag-chatbot/
-    ├── app.py                  # Streamlit academic interface & multi-view navigation
-    ├── ingest.py               # Document processing, chunking & ChromaDB indexing
-    ├── rag_chain.py            # RAG pipeline, history-aware rewriter, BGE reranker
-    ├── document_manager.py     # Document library, metadata registry & vector deletion
-    ├── conversation_manager.py # Chat sessions, persistence, follow-ups & export
-    ├── academic_tools.py       # Summarizer, exam prep generator, info extractor
-    ├── requirements.txt        # Sub-module dependency manifest
-    ├── .env.example            # Sub-module environment template
-    ├── .gitignore              # Exclusion rules (secrets, venv, databases)
-    ├── chroma_db/              # ChromaDB vector database directory
-    └── data/                   # Local registries (documents_meta, conversations)
+    ├── app.py                  # Master Streamlit OS controller
+    ├── styles.py               # Midnight Intelligence design system (CSS)
+    ├── ingest.py               # Multi-PDF parser with SHA-256 hashing
+    ├── rag_chain.py            # RAG pipeline with BGE reranking & evidence tags
+    ├── document_manager.py     # Collections, registry & granular vector deletion
+    ├── academic_tools.py       # StudyForge & ResearchPilot implementations
+    ├── academic_radar.py       # Deadline extraction & standard .ics exporter
+    ├── knowledge_graph.py      # Entity extraction & Vis.js network visualizer
+    ├── workspace_manager.py    # Memory workspaces, notes, planner & flashcards
+    ├── command_center.py       # Natural language intent classification engine
+    ├── conversation_manager.py # Chat persistence, auto-titles & suggested follow-ups
+    ├── chroma_db/              # Persistent ChromaDB vector database
+    └── data/                   # Local JSON data registries
 ```
 
 ---
 
-## 🚀 Installation & Execution
+## 🚀 Quickstart & Execution
 
 ### 1. Prerequisites
 - Python 3.10 or 3.11.
-- A free Groq API key from [console.groq.com](https://console.groq.com).
+- Free Groq API Key from [console.groq.com](https://console.groq.com).
 
-### 2. Environment Setup
-```bash
-# Navigate to project folder
-cd rag-chatbot
-
-# Activate virtual environment
-# Windows (PowerShell):
-.\venv\Scripts\Activate.ps1
-# macOS / Linux:
-source venv/bin/activate
-
-# Install dependencies (if not already installed)
-pip install -r requirements.txt
-```
-
-### 3. Configure API Credentials
-Create a `.env` file in the project folder:
+### 2. Environment Configuration
+Create a `.env` file in `rag-chatbot/`:
 ```env
 GROQ_API_KEY=your_actual_groq_api_key_here
 
-# Optional: Override the Groq model (defaults to openai/gpt-oss-120b)
+# Optional: Override default Groq model (defaults to openai/gpt-oss-120b)
 GROQ_MODEL=openai/gpt-oss-120b
 ```
 
-### 4. Launch CampusAssist AI
-Run the Streamlit application:
+### 3. Launch the Platform
+You can run the application directly from the project root or from `rag-chatbot/`:
+
 ```bash
+# From workspace root:
+streamlit run app.py
+
+# Or from rag-chatbot/:
+cd rag-chatbot
 streamlit run app.py
 ```
-Open your browser at `http://localhost:8501`.
+
+The platform opens automatically in your browser at `http://localhost:8501`.
 
 ---
 
-## 🔒 Security & Reliability Guarantee
+## 🔒 Security & Academic Integrity
 
-1. **Zero Secret Leakage:** `GROQ_API_KEY` is loaded exclusively through `python-dotenv` and is never logged, printed, or rendered in UI deltas.
-2. **Git Exclusion:** `.env`, local chat histories (`data/`), and ChromaDB persistent storage directories are excluded via `.gitignore`.
-3. **Safe Vector Purging:** Removing a document deletes only its corresponding vector chunks, keeping other indexed materials intact.
-4. **Offline Resilience:** Document metadata and conversation histories persist locally without relying on external cloud databases.
+- **Zero API Key Leakage:** Keys are loaded strictly through `python-dotenv`.
+- **Zero Hallucination Tolerance:** Strict Mode refuses speculation; Smart Mode explicitly labels non-official guidance.
+- **Local Data Isolation:** Workspaces, notes, and study decks remain local in `data/` and are excluded from version control via `.gitignore`.
+- **Safe Vector Purging:** Removing a document removes only its chunk IDs from ChromaDB.
 
 ---
 
 ## 📄 License
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+MIT License — see [LICENSE](LICENSE) for details.
