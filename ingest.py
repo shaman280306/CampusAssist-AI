@@ -12,7 +12,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
 
-from document_manager import add_document_to_registry, is_document_indexed
+from document_manager import add_document_to_registry, is_document_indexed, compute_file_hash
 
 # ── Safe Environment Loading ─────────────────────────────
 def load_environment():
@@ -45,7 +45,6 @@ def get_ingest_embeddings():
     global _INGEST_EMBEDDINGS
     if _INGEST_EMBEDDINGS is None:
         try:
-            # Try importing pre-loaded embeddings from rag_chain to share memory
             from rag_chain import _EMBEDDINGS
             _INGEST_EMBEDDINGS = _EMBEDDINGS
         except Exception:
@@ -57,7 +56,7 @@ def ingest_pdf(pdf_path: str, original_filename: str = None, embeddings=None, ch
     """
     Ingests a university PDF document:
     1. Validates file existence and size.
-    2. Checks for duplicates if requested.
+    2. Computes SHA-256 hash and checks for duplicates if requested.
     3. Extracts text using PyPDFLoader.
     4. Preserves original document filename in metadata.
     5. Chunks text using RecursiveCharacterTextSplitter.
@@ -72,12 +71,13 @@ def ingest_pdf(pdf_path: str, original_filename: str = None, embeddings=None, ch
         raise ValueError("The uploaded PDF file is empty (0 bytes).")
 
     display_name = original_filename or os.path.basename(pdf_path)
+    file_hash = compute_file_hash(pdf_path)
 
     # Check for duplicate indexing
-    if check_duplicate and is_document_indexed(display_name):
+    if check_duplicate and is_document_indexed(display_name, file_hash=file_hash):
         raise ValueError(f"'{display_name}' is already indexed in the Campus Document Hub.")
 
-    print(f"[CampusAssist AI] Loading document: {display_name} ({file_size} bytes)...")
+    print(f"[CampusAssist AI] Loading document: {display_name} ({file_size} bytes, SHA-256: {file_hash[:8]})...")
 
     try:
         loader = PyPDFLoader(pdf_path)
@@ -130,7 +130,8 @@ def ingest_pdf(pdf_path: str, original_filename: str = None, embeddings=None, ch
         filename=display_name,
         filesize=file_size,
         page_count=len(documents),
-        chunk_count=len(chunks)
+        chunk_count=len(chunks),
+        file_hash=file_hash
     )
 
     print(f"[CampusAssist AI] Successfully indexed '{display_name}' into ChromaDB at {CHROMA_DIR}")

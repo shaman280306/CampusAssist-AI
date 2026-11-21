@@ -1,5 +1,7 @@
 import os
 import sys
+import json
+import re
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
@@ -7,8 +9,15 @@ if SCRIPT_DIR not in sys.path:
 
 from rag_chain import _EMBEDDINGS, get_groq_api_key, get_groq_model_name, CHROMA_DIR
 from langchain_groq import ChatGroq
-from langchain_community.vectorstores import Chroma
 import chromadb
+
+DATA_DIR = os.path.join(SCRIPT_DIR, "data")
+RESEARCH_FILE = os.path.join(DATA_DIR, "research_sessions.json")
+
+
+def ensure_data_dir():
+    os.makedirs(DATA_DIR, exist_ok=True)
+
 
 def get_tool_llm(temperature: float = 0.2):
     """Initializes LLM for academic tools with secure credentials."""
@@ -28,48 +37,66 @@ def get_document_context(filename: str = None, max_chunks: int = 8) -> str:
     try:
         client = chromadb.PersistentClient(path=CHROMA_DIR)
         col = client.get_collection("langchain")
-        
+
         where_filter = {"source": filename} if filename and filename != "All Documents" else None
-        
+
         if where_filter:
             res = col.get(where=where_filter, limit=max_chunks)
         else:
             res = col.get(limit=max_chunks)
-            
+
         documents = res.get("documents", [])
+        metadatas = res.get("metadatas", [])
         if not documents:
             return ""
-        return "\n\n---\n\n".join(documents[:max_chunks])
+
+        chunks_with_pages = []
+        for doc_text, meta in zip(documents[:max_chunks], metadatas[:max_chunks]):
+            src = os.path.basename(meta.get("source", "Campus Document"))
+            page = meta.get("page", 0)
+            page_num = page + 1 if isinstance(page, int) else page
+            chunks_with_pages.append(f"[Source: {src} | Page: {page_num}]\n{doc_text}")
+
+        return "\n\n---\n\n".join(chunks_with_pages)
     except Exception as e:
         print(f"[AcademicTools] Context retrieval error: {e}")
         return ""
 
 
-# ── Feature A: Document Summarizer ───────────────────────
-def generate_document_summary(filename: str = None) -> str:
-    """Generates an executive, section-wise, and conceptual summary of campus material."""
+# ── StudyForge 1: Intelligent PDF Summarizer ─────────────
+def generate_document_summary(filename: str = None, summary_type: str = "detailed") -> str:
+    """Generates structured summaries preserving source terminology."""
     context = get_document_context(filename=filename, max_chunks=10)
     if not context:
-        return "⚠️ No document text found in the vector database to summarize. Please ensure documents are uploaded."
+        return "⚠️ No document text found in the vector database to summarize. Please ensure documents are indexed."
 
     llm = get_tool_llm(temperature=0.2)
     doc_label = f"'{filename}'" if filename and filename != "All Documents" else "the uploaded campus documents"
 
+    type_instructions = {
+        "short": "Provide a concise 1-page executive brief covering only the core regulations/concepts.",
+        "detailed": "Provide an in-depth, thorough breakdown with detailed sub-sections and explanations.",
+        "section_wise": "Structure the summary explicitly by chapter/module/section numbers found in the text.",
+        "definitions_formulas": "Focus strictly on extracting key definitions, mathematical formulas, algorithms, and strict rules."
+    }.get(summary_type, "Provide a comprehensive academic breakdown.")
+
     prompt = f"""You are CampusAssist AI — an academic summarization specialist.
-Analyze the following context from {doc_label} and generate a structured, professional academic summary:
+Analyze the following verified context from {doc_label} and generate a structured summary.
+Focus: {type_instructions}
 
-Structure the response as:
+Preserve the exact terminology, course codes, and section numbers from the document.
+Structure:
 ### 📌 Executive Overview
-(A clear, comprehensive 2-3 sentence overview of the document's purpose, scope, and target audience.)
+(High-level summary of the document's purpose, scope, and target audience.)
 
-### 📑 Key Modules & Section Breakdown
-(Bullet points covering the main modules, sections, regulations, or syllabus topics present in the document.)
+### 📑 Structural Modules / Section Breakdown
+(Bullet points covering the main modules, sections, regulations, or syllabus topics present.)
 
-### 💡 Core Academic Concepts & Policies
-(Key rules, formulas, definitions, passing marks, or important guidelines students need to know.)
+### 💡 Core Academic Concepts, Definitions & Formulas
+(Key rules, formulas, definitions, passing marks, or important guidelines.)
 
-### 🎯 Key Takeaways for Students
-(3-4 high-impact action items or summary points.)
+### 🎯 Key Action Items for Students
+(Actionable takeaways students must adhere to.)
 
 Document Context:
 {context}
@@ -78,97 +105,128 @@ Document Context:
     return response.content
 
 
-# ── Feature B: Exam Preparation Assistant ─────────────────
-def generate_exam_preparation(filename: str = None, prep_type: str = "mcq") -> str:
+# ── StudyForge 2: Structured Notes Generator ─────────────
+def generate_study_notes(filename: str = None, notes_format: str = "exam_oriented") -> str:
+    """Generates revision, exam-oriented, or viva notes."""
+    context = get_document_context(filename=filename, max_chunks=8)
+    if not context:
+        return "⚠️ No document text found for notes generation."
+
+    llm = get_tool_llm(temperature=0.2)
+    doc_label = f"'{filename}'" if filename and filename != "All Documents" else "uploaded documents"
+
+    format_desc = {
+        "quick_revision": "High-yield bullet points, quick-recall facts, and memory aids.",
+        "exam_oriented": "Structured 5-mark and 10-mark potential questions with model answer outlines.",
+        "formula_algorithm": "Mathematical formulas, algorithmic steps, flow of logic, and step-by-step procedures.",
+        "viva_prep": "Common oral exam questions with concise 1-sentence answers and underlying technical logic."
+    }.get(notes_format, "Comprehensive student study notes.")
+
+    prompt = f"""You are an expert university academic mentor for CampusAssist AI.
+Generate structured study notes based strictly on the context from {doc_label}.
+Format Style: {format_desc}
+
+Notes Context:
+{context}
+"""
+    response = llm.invoke(prompt)
+    return response.content
+
+
+# ── StudyForge 3: Intelligent MCQ Generator ──────────────
+def generate_mcq_quiz(filename: str = None, count: int = 5, difficulty: str = "Medium") -> list:
     """
-    Generates practice questions, revision flashcards, or MCQs with answer keys.
-    Clearly stamps all material as AI-generated practice.
+    Generates structured MCQs with 4 options, correct answer, explanation,
+    and page reference in structured JSON for interactive mock test execution.
     """
     context = get_document_context(filename=filename, max_chunks=8)
     if not context:
-        return "⚠️ No study content found in the vector database. Please upload a syllabus or study document first."
+        return []
 
     llm = get_tool_llm(temperature=0.3)
-    doc_label = f"'{filename}'" if filename and filename != "All Documents" else "uploaded study materials"
+    doc_label = f"'{filename}'" if filename and filename != "All Documents" else "uploaded documents"
 
-    disclaimer = (
-        "> ⚠️ **Academic Notice:** The following practice questions are AI-generated based on "
-        f"verified excerpts from {doc_label}. These are designed for self-assessment and revision, "
-        "not official university examination papers.\n\n"
-    )
+    prompt = f"""You are an examination question architect for CampusAssist AI.
+Based strictly on the following context from {doc_label}, formulate exactly {count} {difficulty} difficulty Multiple Choice Questions for university students.
 
-    if prep_type == "mcq":
-        prompt = f"""You are an academic examination specialist for CampusAssist AI.
-Based strictly on the following study context from {doc_label}, create 5 high-yield Multiple Choice Questions (MCQs) for student revision.
-
-For EACH question, follow this exact structure:
-**Q[Number]: [Question Text]**
-- A) [Option]
-- B) [Option]
-- C) [Option]
-- D) [Option]
-
-**Correct Answer:** [Option Letter and Value]
-**Academic Rationale:** [Clear explanation referencing the context]
+Return ONLY a valid JSON array of objects with the following schema:
+[
+  {{
+    "question": "Question text",
+    "options": ["Option A text", "Option B text", "Option C text", "Option D text"],
+    "answer_index": 0,
+    "correct_option": "Option A text",
+    "explanation": "Detailed academic rationale based on the context",
+    "page_ref": "Page number if known, or 1"
+  }}
+]
 
 Context:
 {context}
 """
-    elif prep_type == "short_long":
-        prompt = f"""You are an academic examination specialist for CampusAssist AI.
-Based strictly on the study context from {doc_label}, generate:
-
-### 📝 Part A: Short Answer Conceptual Questions (3 Questions)
-(Include question and concise model answer key with key marking points.)
-
-### 📚 Part B: Long Analytical / Descriptive Questions (2 Questions)
-(Include question, key concepts to cover in the answer, and structure of a full-mark response.)
-
-Context:
-{context}
-"""
-    else:  # Revision Notes
-        prompt = f"""You are an academic study specialist for CampusAssist AI.
-Create a high-yield "Quick Revision Sheet / Flashcard Guide" based strictly on the following context from {doc_label}:
-
-Structure:
-### ⚡ Quick-Recall Flashcards (5 High-Yield Terms/Concepts)
-- **Term:** Definition & Significance
-### ⚠️ Common Pitfalls & Mistakes to Avoid
-### 📋 Formulae / Regulations / Essential Points Checklist
-
-Context:
-{context}
-"""
-
-    response = llm.invoke(prompt)
-    return disclaimer + response.content
+    try:
+        response = llm.invoke(prompt)
+        content = response.content.strip()
+        if content.startswith("```"):
+            content = re.sub(r"^```[a-zA-Z]*\n", "", content)
+            content = re.sub(r"```$", "", content).strip()
+        data = json.loads(content)
+        return data if isinstance(data, list) else []
+    except Exception as e:
+        print(f"[AcademicTools] MCQ generation parsing error: {e}")
+        return []
 
 
-# ── Feature C: Key Information Extractor ──────────────────
-def extract_key_information(filename: str = None) -> str:
-    """Extracts deadlines, course info, exam instructions, and eligibility rules."""
-    context = get_document_context(filename=filename, max_chunks=10)
+# ── StudyForge 4: Flashcard Deck Generator ───────────────
+def generate_flashcard_deck(filename: str = None, count: int = 6) -> list:
+    """Generates quick-recall flashcards (term + definition) from context."""
+    context = get_document_context(filename=filename, max_chunks=8)
     if not context:
-        return "⚠️ No document text available for information extraction. Please upload university documents."
+        return []
 
-    llm = get_tool_llm(temperature=0.1)
-    prompt = f"""You are CampusAssist AI — an academic information extractor.
-Analyze the following context from uploaded campus documents and extract verified structured details.
-If a category is not mentioned in the context, explicitly indicate "Not specified in document".
+    llm = get_tool_llm(temperature=0.2)
+    prompt = f"""You are a flashcard generator for CampusAssist AI.
+Extract {count} high-yield academic concepts, formulas, or regulations from the context below.
 
-Format strictly as:
-### 📅 Important Dates & Deadlines
-(Semester dates, submission deadlines, exam windows, condonation dates)
+Return ONLY a valid JSON array of objects:
+[
+  {{
+    "term": "Concept or Term name",
+    "definition": "Clear, concise definition or rule (1-2 sentences)",
+    "page": 1
+  }}
+]
 
-### 📘 Subject & Course Details
-(Course codes, subject names, credits, prerequisites)
+Context:
+{context}
+"""
+    try:
+        response = llm.invoke(prompt)
+        content = response.content.strip()
+        if content.startswith("```"):
+            content = re.sub(r"^```[a-zA-Z]*\n", "", content)
+            content = re.sub(r"```$", "", content).strip()
+        cards = json.loads(content)
+        return cards if isinstance(cards, list) else []
+    except Exception:
+        return []
 
-### 📝 Examination & Attendance Eligibility Criteria
-(Mandatory attendance thresholds, passing percentages, continuous assessment breakdown)
 
-### 📌 Official Guidelines & Procedural Steps
-(Steps students must follow for requests, forms, or approvals)
+# ── StudyForge 5: Viva Voce Mode ─────────────────────────
+def generate_viva_preparation(filename: str = None) -> str:
+    """Generates oral exam questions classified into Basic, Intermediate, Advanced, and Tricky."""
+    context = get_document_context(filename=filename, max_chunks=8)
+    if not context:
+        return "⚠️ No document text found for viva preparation."
+
+    llm = get_tool_llm(temperature=0.3)
+    prompt = f"""You are a university viva voce examiner for CampusAssist AI.
+Based strictly on the context below, formulate a complete viva voce preparation guide:
+
+### 🟢 Level 1: Fundamental Concept Questions (3 Questions + Model Answers)
+### 🟡 Level 2: Intermediate Implementation & Mechanism Questions (3 Questions + Model Answers)
+### 🔴 Level 3: Advanced Theoretical & Edge-Case Questions (2 Questions + Model Answers)
+### ⚡ Tricky Examiner Questions (2 Questions to test deep comprehension + Model Answers)
 
 Context:
 {context}
@@ -177,9 +235,114 @@ Context:
     return response.content
 
 
-# ── Feature D: Study Assistant (Concept Explainer) ─────────
+# ── ResearchPilot 1: Multi-Document Comparison ───────────
+def compare_multiple_documents(doc1: str, doc2: str) -> str:
+    """Performs deep comparative analysis between two uploaded documents."""
+    context1 = get_document_context(filename=doc1, max_chunks=6)
+    context2 = get_document_context(filename=doc2, max_chunks=6)
+
+    if not context1 or not context2:
+        return "⚠️ Context for one or both selected documents is unavailable. Please ensure both are indexed."
+
+    llm = get_tool_llm(temperature=0.2)
+    prompt = f"""You are an academic research comparative analyst for CampusAssist AI.
+Compare the following two university documents based on their verified context:
+
+Document 1: '{doc1}'
+Context 1:
+{context1}
+
+---
+Document 2: '{doc2}'
+Context 2:
+{context2}
+
+Generate a thorough comparative evaluation structured as:
+### 📊 Comparative Analysis Matrix
+| Evaluation Dimension | '{doc1}' | '{doc2}' |
+| :--- | :--- | :--- |
+| **Primary Scope & Objective** | ... | ... |
+| **Methodology / Regulatory Approach** | ... | ... |
+| **Key Policies / Core Topics** | ... | ... |
+| **Strict Requirements & Passing Criteria** | ... | ... |
+| **Limitations & Exceptions** | ... | ... |
+
+### 🔍 Key Similarities
+(Detailed bullet points with citations.)
+
+### ⚖️ Critical Differences & Divergences
+(Detailed bullet points highlighting operational or theoretical divergences.)
+
+### 🎓 Academic Synthesis & Recommendations
+(Advice for students navigating both documents.)
+"""
+    response = llm.invoke(prompt)
+    return response.content
+
+
+# ── ResearchPilot 2: Research Evidence Table ─────────────
+def generate_research_evidence_table(filename: str = None) -> str:
+    """Extracts a structured evidence table with objectives, methodologies, findings, and page citations."""
+    context = get_document_context(filename=filename, max_chunks=8)
+    if not context:
+        return "⚠️ No context available for research evidence table."
+
+    llm = get_tool_llm(temperature=0.1)
+    prompt = f"""You are a research synthesis assistant for CampusAssist AI.
+Analyze the context below and construct a rigorous Research Evidence Table:
+
+Format as a markdown table:
+| Topic / Section | Objective / Regulatory Goal | Methodology / Approach | Key Findings / Provisions | Limitations / Constraints | Page Citation |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+
+Followed by a concise **Academic Synthesis** paragraph.
+
+Context:
+{context}
+"""
+    response = llm.invoke(prompt)
+    return response.content
+
+
+# ── ResearchPilot 3: Research Session Persistence ────────
+def load_research_sessions() -> list:
+    ensure_data_dir()
+    if os.path.exists(RESEARCH_FILE):
+        try:
+            with open(RESEARCH_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return []
+
+
+def save_research_session(title: str, docs: list, analysis_text: str, notes: str = ""):
+    ensure_data_dir()
+    sessions = load_research_sessions()
+    entry = {
+        "id": f"res_{len(sessions)+1}",
+        "title": title.strip(),
+        "documents": docs,
+        "analysis": analysis_text,
+        "notes": notes,
+        "created_at": import_datetime_now()
+    }
+    sessions.insert(0, entry)
+    try:
+        with open(RESEARCH_FILE, "w", encoding="utf-8") as f:
+            json.dump(sessions, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        print(f"[AcademicTools] Error saving research session: {e}")
+
+
+def import_datetime_now():
+    from datetime import datetime
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ── Study Mentor: Concept Explainer ──────────────────────
 def explain_concept_in_depth(concept: str, filename: str = None) -> str:
-    """Explains a complex academic concept with plain language and campus examples."""
+    """Explains an academic concept with plain language and campus examples."""
     context = get_document_context(filename=filename, max_chunks=6)
     llm = get_tool_llm(temperature=0.3)
 
@@ -195,7 +358,7 @@ Structure your response:
 (Explain it simply as if mentoring a second-year student. Avoid heavy jargon without immediate definition.)
 
 ### ⚙️ How It Works / Key Mechanisms
-(Step-by-step breakdown or rules.)
+(Step-by-step breakdown or regulatory rules.)
 
 ### 🏫 Real-World Campus Example
 (A concrete university/student scenario illustrating this concept.)
