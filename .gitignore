@@ -1,8 +1,19 @@
 # Environment variables (NEVER commit secrets to Git)
 .env
 .env.local
+.env.*
 *.env
 !.env.example
+!backend/.env.example
+!frontend/.env.example
+!rag-chatbot/.env.example
+
+# Keys, tokens & certificates
+.jwt_secret
+backend/data/.jwt_secret
+*.pem
+*.key
+*.secret
 
 # Python
 __pycache__/
@@ -11,17 +22,40 @@ __pycache__/
 venv/
 ENV/
 env/
+rag-chatbot/venv/
+rag-chatbot/__pycache__/
 
-# Vector database persistence
+# Databases, Private Storage, Backups & Local Registries
+*.db
+*.sqlite
+*.sqlite3
 chroma_db/
-
-# Local data & chat history
+rag-chatbot/chroma_db/
 data/
+rag-chatbot/data/
+backend/data/
+backend/storage/
+backups/
 
-# Streamlit & temporary files
+# Frontend build & node_modules
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+*.tsbuildinfo
+frontend/next-env.d.ts
+
+# Streamlit, logs & temporary files
 .streamlit/secrets.toml
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
 tmp/
 temp/
+*.tmp
+*.bak
 
 # IDE & OS
 .vscode/

@@ -1,201 +1,117 @@
 # CampusAssist AI — The University Intelligence OS
 
-[![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)](https://www.python.org/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.32+-red?logo=streamlit)](https://streamlit.io/)
-[![LangChain](https://img.shields.io/badge/LangChain-0.1+-green)](https://www.langchain.com/)
-[![Groq](https://img.shields.io/badge/Groq-Ultra_Fast_Inference-orange)](https://groq.com/)
-[![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-purple)](https://www.trychroma.com/)
-[![License](https://img.shields.io/badge/License-MIT-lightgrey)](LICENSE)
+> **One Intelligence. Every Academic Possibility.**  
+> *Your documents. Your intelligence. Your private academic workspace.*
 
-> **"One Intelligence. Every Academic Possibility."**  
-> *Your Knowledge. Your Learning. Your Academic Universe.*
+CampusAssist AI is a multi-user, evidence-grounded academic intelligence platform combining a **Next.js (TypeScript + Tailwind CSS)** web application, a **FastAPI** backend with JWT authentication and strict tenant isolation, private document storage, a relational database (**PostgreSQL-ready** with local SQLite fallback), and the preserved **LangChain + ChromaDB + `all-MiniLM-L6-v2` + `BAAI/bge-reranker-base` + Groq (`openai/gpt-oss-120b`)** RAG engine.
 
 ---
 
-## 🏛️ Executive Product Overview
-
-**CampusAssist AI** is a next-generation University Intelligence Operating System that transforms institutional documents—curriculum maps, academic regulations, examination guidelines, student handbooks, and placement notices—into an active, interconnected knowledge environment.
-
-Engineered with a **two-stage precision retrieval pipeline (ChromaDB MMR + BAAI BGE Cross-Encoder Reranker)** and powered by **Groq high-speed LLM inference (`openai/gpt-oss-120b`)**, CampusAssist AI bridges the gap between institutional compliance, active learning, and student success.
-
----
-
-## 🌌 The 10 Core Intelligence Modules
-
-### 1. ⚡ Campus Command Centre
-The central academic flight deck. Provides real-time metrics (verified documents, total pages, vector chunks, inquiries, workspaces, and generated study assets), recent consultation activity, and an interactive **Natural Language AI Command Bar** that classifies and routes student objectives directly into target modules.
-
-### 2. 🧠 CampusMind: The Knowledge Universe
-A semantic document discovery engine. Allows natural language semantic search across the entire ChromaDB vector store, returning exact matching passages with similarity scores. Organizes documents into academic collections (*Academic Regulations, Course Syllabi, Lab Manuals, Examination Guidelines*).
-
-### 3. 💬 AI Assistant & Evidence Intelligence
-Document-grounded question answering with three distinct evidence tiers:
-- `[DOCUMENT VERIFIED]`: Factual assertions directly citing uploaded documents with original PDF filenames and page numbers.
-- `[GENERAL ACADEMIC GUIDANCE]`: Clearly labeled non-official guidance when Smart Mode provides general academic explanations.
-- `[INSUFFICIENT DOCUMENT EVIDENCE]`: Explicit disclaimer when information is absent, preventing hallucinations.
-- Features real-time token streaming, query categorization, dynamic follow-up suggestions, and transcript export.
-
-### 4. 📚 Document Library & Management Hub
-Manages institutional documentation with SHA-256 content deduplication, automatic metadata synchronization, collection tagging, and safe granular vector deletion (purging an individual document's vectors without disturbing the rest of the database).
-
-### 5. 🛠️ StudyForge AI: The Academic Learning Studio
-Transforms passive documents into active learning material:
-- **Intelligent PDF Summarizer**: Executive briefs, in-depth breakdowns, section/module summaries, and key formula extractions.
-- **Structured Notes Generator**: Exam-oriented outlines, quick-revision bullet points, formula sheets, and viva notes with one-click `.txt` downloads.
-- **Intelligent MCQ Generator & Mock Exam**: Customizable question count and difficulty (*Easy, Medium, Difficult*), complete with a mock test runner, automated scoring, and academic explanations.
-- **Interactive Flashcards Deck**: Generates and locally persists definition/formula flip-cards.
-- **Viva Voce Mode**: Tiered oral examination preparation (*Fundamental, Intermediate, Advanced, and Tricky Examiner Questions*).
-
-### 6. 🔬 ResearchPilot: AI Research Workspace
-An academic research workspace designed for complex comparative analysis:
-- **Multi-Document Comparative Evaluation**: Select any two indexed documents to produce a structured comparative evaluation matrix (*Scope, Regulatory Approaches, Key Provisions, Limitations, Divergences*).
-- **Research Evidence Matrix**: Extracts research objectives, methodologies, findings, and page citations into clean markdown tables.
-- **Research Session Saver**: Persists research inquiries, document sets, and comparative analyses locally.
-
-### 7. 📡 Academic Radar: Deadline & Event Intelligence
-Scans uploaded documents to identify critical dates, examination schedules, assignment deadlines, and condonation submission windows:
-- **Verification Workflow**: Students review identified dates and choose to **Confirm**, **Edit**, or **Reject** them.
-- **Chronological Academic Timeline**: Visual timeline of confirmed deadlines.
-- **Standard iCalendar (`.ics`) Export**: One-click download compatible with Google Calendar, Apple Calendar, and Microsoft Outlook.
-
-### 8. 🕸️ Knowledge Graph Visualizer
-Extracts entities (*Documents, Subjects, Core Concepts, Regulations*) and their semantic relationships (*governed_by, part_of, explains, requires, relates_to*). Renders an interactive HTML5 Vis.js network canvas featuring physics simulation, pan, zoom, node selection, and an entity detail inspector.
-
-### 9. 🗂️ Memory Workspace: Context Isolation
-Allows students to create isolated workspaces (e.g. *"Semester 6"*, *"Soft Computing"*, *"Exam Ordinances"*). Documents and study materials assigned to a workspace remain contextually isolated.
-
-### 10. 🎯 Student Productivity Studio
-Personal student productivity suite:
-- **Markdown Notes Manager**: Write, organize, and filter personal study notes.
-- **Revision Planner**: Track revision goals with target completion dates and checkboxes.
-- **Pomodoro Focus Timer**: Deep-focus study timer intervals (25-min study / 5-min break).
-
----
-
-## 🏗️ Technical Architecture & Precision RAG Pipeline
+## Architecture Overview
 
 ```
-                                [ University PDF Documents ]
-                                             │
-                                             ▼
-                             [ PyPDFLoader Text & Page Parser ]
-                                             │
-                                             ▼
-                        [ RecursiveCharacterTextSplitter (800 / 150) ]
-                                             │
-                                             ▼
-                       [ HuggingFace Embeddings (all-MiniLM-L6-v2) ]
-                                             │
-                                             ▼
-                         [ Persistent ChromaDB Vector Storage ]
-                                             │
-───────────────────────────────────────────────────────────────────────────────────────
-                                    [ Student Query ]
-                                             │
-                      ┌──────────────────────┴──────────────────────┐
-                      ▼                                             ▼
-            [ Query Classifier ]                    [ History-Aware Rewriter ]
-       (Compare, Summarize, etc.)                  (Contextualize Follow-Ups)
-                      │                                             │
-                      │                                             ▼
-                      │                                 [ ChromaDB MMR Retriever ]
-                      │                                    (fetch_k=40, k=20)
-                      │                                             │
-                      │                                             ▼
-                      │                              [ BGE Cross-Encoder Reranker ]
-                      │                                 (BAAI/bge-reranker-base)
-                      │                                             │
-                      └──────────────────────┬──────────────────────┘
-                                             ▼
-                          [ Groq LLM Generation & Token Streaming ]
-                                    (openai/gpt-oss-120b)
-                                             │
-                                             ▼
-                     [ Structured Academic Answer + Evidence Badges ]
-                     [ Transparent Document & Page-Level Citations ]
+User Browser
+  └── Next.js 16 + React 19 + TypeScript + Tailwind CSS (frontend/)
+        │  Authenticated Bearer JWT API Calls
+        ▼
+FastAPI REST API (/api/v1/*) (backend/)
+  ├── Auth & RBAC (bcrypt + HS256 JWT + optional Supabase JWT)
+  ├── Tenant-Scoped Workspaces & PostgreSQL/SQLite Models
+  ├── Private PDF Storage (SHA-256 deduplication + short-lived HMAC signed URLs)
+  ├── Tenant-Isolated Vector Service (ChromaDB `campusassist_tenants` + BGE Reranker)
+  ├── Groq LLM Engine (prompt-injection fenced evidence + retry/backoff)
+  └── Intelligence Modules: StudyForge, ResearchPilot, Academic Radar, Knowledge Graph, Lineage
+```
+
+> **Legacy Compatibility:** The original Streamlit single-user app (`rag-chatbot/app.py`) and its existing ChromaDB collection (`langchain`, 191 chunks) remain completely preserved and runnable via `streamlit run app.py`.
+
+---
+
+## Implemented Modules & Capabilities
+
+1. **Multi-User Authentication & Onboarding** (`/auth`, `/onboarding`): Sign-up, sign-in, session refresh, email verification workflow, password recovery/reset, least-privilege role enforcement (`student`, `researcher`, `faculty`, `admin`), privacy export (`.json`), and cascading account deletion.
+2. **Campus Command Centre** (`Overview`): Live user-scoped metrics, **My Academic Intelligence** recommendations computed from real quiz/flashcard/deadline records, quick actions, and **AI Command Centre** natural-language intent routing.
+3. **Evidence Intelligence & AI Assistant**: Three evidence states — `[DOCUMENT VERIFIED]`, `[GENERAL ACADEMIC GUIDANCE]`, and `[INSUFFICIENT DOCUMENT EVIDENCE]` — with expandable page-level citations, follow-up suggestions, and `.txt` transcript export.
+4. **CampusMind Semantic Search & Global Search**: Cross-document vector similarity search (`all-MiniLM-L6-v2` + `BAAI/bge-reranker-base`) strictly scoped to the authenticated user.
+5. **Private Document Library**: Server-side PDF validation, SHA-256 deduplication, processing job tracking, short-lived signed download URLs, retry on failure, and granular single-document vector deletion.
+6. **StudyForge AI**: Grounded summarizer, study notes generator + personal notes, interactive MCQ mock exams with automated scoring & attempt history, flip flashcards with Known / Needs Revision persistence, and Viva Voce prep.
+7. **ResearchPilot**: Multi-document comparative analysis & evidence matrices with saved research sessions.
+8. **Academic Radar**: Deadline extraction from PDFs, human confirmation/rejection workflow, manual event creation, chronological timeline, and `.ics` calendar export.
+9. **Knowledge Graph & Knowledge Lineage**: Interactive SVG concept/document network inspector + source lineage tracing for generated answers, summaries, notes, and research.
+10. **Memory Workspaces & Productivity Studio**: Isolated subject workspaces, revision task planner, and functioning Pomodoro focus timer.
+11. **Restricted Admin Console** (`role === "admin"`): Operational counts and audit telemetry without exposing private document contents.
+
+---
+
+## Project Structure
+
+```
+CampusAssist_AI_Industrial_Training_2026/
+├── backend/
+│   ├── core/            # Config, bcrypt/JWT security, signed URLs, RBAC, rate limiter
+│   ├── db/              # SQLAlchemy models & session management
+│   ├── migrations/      # PostgreSQL + Row-Level Security DDL (001_postgres_schema.sql)
+│   ├── services/        # Storage, tenant ChromaDB vector service, RAG & academic services
+│   ├── api/v1/          # Versioned REST endpoints (auth, workspaces, documents, assistant, etc.)
+│   ├── tests/           # Multi-tenant isolation tests & RAG quality evaluation suite
+│   ├── main.py          # FastAPI entrypoint
+│   └── Dockerfile
+├── frontend/            # Next.js TypeScript + Tailwind CSS application
+│   ├── app/             # Landing, Auth, Onboarding, and Workspace shell pages
+│   ├── components/      # Modular intelligence UI views
+│   └── Dockerfile
+├── rag-chatbot/         # Preserved Streamlit RAG OS & existing ChromaDB store
+├── scripts/             # Backup & restore utility (backup_data.py)
+└── docker-compose.yml   # Full-stack PostgreSQL + FastAPI + Next.js deployment
 ```
 
 ---
 
-## 🎨 Visual Identity: Midnight Intelligence Interface
+## Setup & Local Execution
 
-The interface is engineered with a bespoke aesthetic designed for focus and modern AI SaaS elegance:
-- **Primary Background:** `#080D19` (Deep Obsidian)
-- **Secondary Background:** `#0D1526` (Midnight Navy)
-- **Elevated Surfaces:** `#111C30` and `#17243A` with subtle glassmorphic transparency
-- **Accents:** `#4F8CFF` (Electric Blue) & `#21D4FD` (Cyber Cyan)
-- **Highlights:** `#8B9CFF` (Indigo Glow)
-- **Typography:** Inter, Manrope, and JetBrains Mono
-- **Theme Switcher:** Includes both **Midnight Intelligence (Dark)** and **Academic Light** modes.
+### 1. Environment Variables
+- Backend: copy `backend/.env.example` to `backend/.env` and ensure `GROQ_API_KEY` is configured (or reuse existing `rag-chatbot/.env`).
+- Frontend: copy `frontend/.env.example` to `frontend/.env.local` (`NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1`).
 
----
-
-## 📁 Repository Structure
-
+### 2. Run the FastAPI Backend
+```powershell
+.\rag-chatbot\venv\Scripts\uvicorn.exe backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
-CampusAssist_AI/
-├── app.py                      # Root application launcher
-├── requirements.txt            # Frozen dependency manifest
-├── .env.example                # Environment variables template
-├── README.md                   # Master product documentation
-├── test_campusassist_os.py     # 9-point OS automated test suite
-└── rag-chatbot/
-    ├── app.py                  # Master Streamlit OS controller
-    ├── styles.py               # Midnight Intelligence design system (CSS)
-    ├── ingest.py               # Multi-PDF parser with SHA-256 hashing
-    ├── rag_chain.py            # RAG pipeline with BGE reranking & evidence tags
-    ├── document_manager.py     # Collections, registry & granular vector deletion
-    ├── academic_tools.py       # StudyForge & ResearchPilot implementations
-    ├── academic_radar.py       # Deadline extraction & standard .ics exporter
-    ├── knowledge_graph.py      # Entity extraction & Vis.js network visualizer
-    ├── workspace_manager.py    # Memory workspaces, notes, planner & flashcards
-    ├── command_center.py       # Natural language intent classification engine
-    ├── conversation_manager.py # Chat persistence, auto-titles & suggested follow-ups
-    ├── chroma_db/              # Persistent ChromaDB vector database
-    └── data/                   # Local JSON data registries
+API docs: `http://127.0.0.1:8000/api/docs` | Health check: `http://127.0.0.1:8000/api/v1/health`
+
+### 3. Run the Next.js Frontend
+```powershell
+cd frontend
+npm run dev
+```
+Open `http://localhost:3000`.
+
+### 4. Run Legacy Streamlit App (Preserved)
+```powershell
+.\rag-chatbot\venv\Scripts\streamlit.exe run app.py
 ```
 
 ---
 
-## 🚀 Quickstart & Execution
+## Running Tests & Backups
 
-### 1. Prerequisites
-- Python 3.10 or 3.11.
-- Free Groq API Key from [console.groq.com](https://console.groq.com).
+```powershell
+# Multi-tenant API & two-account security isolation tests
+.\rag-chatbot\venv\Scripts\python.exe -m unittest backend.tests.test_platform_api -v
 
-### 2. Environment Configuration
-Create a `.env` file in `rag-chatbot/`:
-```env
-GROQ_API_KEY=your_actual_groq_api_key_here
+# AI Quality & RAG Evaluation suite (citations, insufficient evidence, prompt-injection defense)
+.\rag-chatbot\venv\Scripts\python.exe -m unittest backend.tests.test_rag_eval -v
 
-# Optional: Override default Groq model (defaults to openai/gpt-oss-120b)
-GROQ_MODEL=openai/gpt-oss-120b
+# Backup local database, private files, and ChromaDB
+.\rag-chatbot\venv\Scripts\python.exe scripts\backup_data.py
 ```
-
-### 3. Launch the Platform
-You can run the application directly from the project root or from `rag-chatbot/`:
-
-```bash
-# From workspace root:
-streamlit run app.py
-
-# Or from rag-chatbot/:
-cd rag-chatbot
-streamlit run app.py
-```
-
-The platform opens automatically in your browser at `http://localhost:8501`.
 
 ---
 
-## 🔒 Security & Academic Integrity
+## External Dependencies for Cloud Deployment
 
-- **Zero API Key Leakage:** Keys are loaded strictly through `python-dotenv`.
-- **Zero Hallucination Tolerance:** Strict Mode refuses speculation; Smart Mode explicitly labels non-official guidance.
-- **Local Data Isolation:** Workspaces, notes, and study decks remain local in `data/` and are excluded from version control via `.gitignore`.
-- **Safe Vector Purging:** Removing a document removes only its chunk IDs from ChromaDB.
-
----
-
-## 📄 License
-MIT License — see [LICENSE](LICENSE) for details.
+The platform runs locally out-of-the-box with SQLite, local private storage, HS256 JWT, and local ChromaDB. Before deploying to public cloud infrastructure, configure:
+- **Managed PostgreSQL** (`DATABASE_URL` via Supabase/Neon) and run `backend/migrations/001_postgres_schema.sql`.
+- **Production `JWT_SECRET_KEY`** and strict **`CORS_ORIGINS`**.
+- **SMTP / Email Provider** (or Supabase Auth) for outbound verification/reset emails.
+- **Private Object Storage** (S3 / Cloudflare R2 / Supabase Storage) if deploying across stateless containers.
