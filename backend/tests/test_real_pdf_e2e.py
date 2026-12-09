@@ -13,8 +13,8 @@ from backend.main import app
 from backend.db.database import init_db
 
 
-EXP6_PATH = r"C:\Users\SHAMAN\Downloads\Soft_Computing_Experiment_6_Shaman_Sharma.pdf"
-EXP8_PATH = r"C:\Users\SHAMAN\Downloads\Soft_Computing_Experiment_8_Shaman_Sharma.pdf"
+EXP6_PATH = os.getenv("TEST_PDF_EXP6", "").strip()
+EXP8_PATH = os.getenv("TEST_PDF_EXP8", "").strip()
 
 
 class TestRealAcademicPDFsE2E(unittest.TestCase):
@@ -24,8 +24,8 @@ class TestRealAcademicPDFsE2E(unittest.TestCase):
         cls.client = TestClient(app)
 
     @unittest.skipUnless(
-        os.path.exists(EXP6_PATH) and os.path.exists(EXP8_PATH),
-        "Real academic PDFs not found in Downloads",
+        bool(EXP6_PATH) and bool(EXP8_PATH) and os.path.exists(EXP6_PATH) and os.path.exists(EXP8_PATH),
+        "External PDF paths not configured (set TEST_PDF_EXP6 and TEST_PDF_EXP8 to run this real-PDF E2E test).",
     )
     def test_real_academic_pdfs_all_modules(self):
         # 1. Register User A, verify, onboard, sign in, refresh
@@ -54,12 +54,14 @@ class TestRealAcademicPDFsE2E(unittest.TestCase):
         headers_a = {"Authorization": f"Bearer {r_ref.json()['access_token']}"}
 
         # 2. Upload both real PDFs
+        exp6_name = os.path.basename(EXP6_PATH)
+        exp8_name = os.path.basename(EXP8_PATH)
         with open(EXP6_PATH, "rb") as f6:
             up6 = self.client.post(
                 "/api/v1/documents/upload",
                 headers=headers_a,
                 data={"workspace_id": ws_a, "sync": "true"},
-                files={"file": ("Soft_Computing_Experiment_6_Shaman_Sharma.pdf", f6.read(), "application/pdf")},
+                files={"file": (exp6_name, f6.read(), "application/pdf")},
             )
         self.assertEqual(up6.status_code, 201, up6.text)
         doc6 = up6.json()
@@ -71,7 +73,7 @@ class TestRealAcademicPDFsE2E(unittest.TestCase):
                 "/api/v1/documents/upload",
                 headers=headers_a,
                 data={"workspace_id": ws_a, "sync": "true"},
-                files={"file": ("Soft_Computing_Experiment_8_Shaman_Sharma.pdf", f8.read(), "application/pdf")},
+                files={"file": (exp8_name, f8.read(), "application/pdf")},
             )
         self.assertEqual(up8.status_code, 201, up8.text)
         doc8 = up8.json()
@@ -101,7 +103,7 @@ class TestRealAcademicPDFsE2E(unittest.TestCase):
         qa_json = qa.json()
         self.assertEqual(qa_json["evidence_status"], "DOCUMENT VERIFIED")
         self.assertGreater(len(qa_json["citations"]), 0)
-        self.assertIn("Experiment_8", qa_json["citations"][0]["filename"])
+        self.assertIn(exp8_name, [c["filename"] for c in qa_json["citations"]])
 
         # 5. StudyForge: Summary, Notes, Quiz, Flashcards, Viva
         sum_res = self.client.post(
