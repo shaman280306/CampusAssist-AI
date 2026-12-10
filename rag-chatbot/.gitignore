@@ -1,0 +1,30 @@
+# Environment variables (NEVER commit secrets to Git)
+.env
+.env.local
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+ENV/
+env/
+
+# Vector database persistence
+chroma_db/
+
+# Local data & chat history
+data/
+
+# Streamlit & temporary files
+.streamlit/secrets.toml
+tmp/
+temp/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

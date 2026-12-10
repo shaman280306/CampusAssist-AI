@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg-primary: #080d19;
+  --bg-secondary: #0d1526;
+  --bg-surface: #111c30;
+  --bg-elevated: #17243a;
+  --accent-primary: #4f8cff;
+  --accent-secondary: #21d4fd;
+  --accent-highlight: #8b9cff;
+  --text-primary: #f1f5ff;
+  --text-secondary: #9aa9c1;
+  --border-subtle: rgba(79, 140, 255, 0.16);
+}
+
+[data-theme="light"] {
+  --bg-primary: #f8fafc;
+  --bg-secondary: #ffffff;
+  --bg-surface: #f1f5f9;
+  --bg-elevated: #ffffff;
+  --accent-primary: #2563eb;
+  --accent-secondary: #0284c7;
+  --accent-highlight: #4f46e5;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --border-subtle: rgba(37, 99, 235, 0.18);
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-manrope), var(--font-inter), sans-serif;
+}
+
+.font-mono-meta {
+  font-family: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+}
+
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.875rem;
+}
+
+.elevated-card {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

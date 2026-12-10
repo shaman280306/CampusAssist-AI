@@ -1,0 +1,62 @@
+# Version control
+.git
+.gitignore
+
+# Secrets and local environment files (only example templates allowed)
+.env
+.env.*
+**/.env
+**/.env.*
+*.env
+**/*.env
+!*.env.example
+!backend/.env.example
+!frontend/.env.example
+!rag-chatbot/.env.example
+
+# Python virtual environments and caches
+venv
+.venv
+**/venv
+**/.venv
+env
+ENV
+__pycache__
+**/__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Node dependencies and Next.js build outputs
+node_modules
+**/node_modules
+frontend/.next
+frontend/out
+*.tsbuildinfo
+
+# Local databases, secrets, private uploads, and runtime vector/data stores
+backend/data
+backend/storage
+rag-chatbot/chroma_db
+rag-chatbot/data
+backups
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+*.log
+*.pem
+*.key
+*.secret
+.jwt_secret
+.streamlit/secrets.toml
+
+# IDE, OS, and non-runtime docs
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+docs
+*.md

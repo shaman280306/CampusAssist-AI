@@ -1,0 +1,73 @@
+name: CampusAssist AI CI
+
+on:
+  push:
+    branches:
+      - main
+      - "stabilization/**"
+  pull_request:
+    branches:
+      - main
+      - "stabilization/**"
+
+jobs:
+  backend-checks:
+    name: Backend Unit & RAG Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+            rag-chatbot/requirements.txt
+
+      - name: Install CPU PyTorch and backend dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir --default-timeout=120 --retries=5 \
+            --index-url https://download.pytorch.org/whl/cpu \
+            torch==2.2.2+cpu torchvision==0.17.2+cpu
+          pip install --no-cache-dir --default-timeout=120 --retries=5 \
+            -r backend/requirements-dev.txt
+
+      - name: Run backend API, security, and RAG evaluation tests
+        env:
+          APP_ENV: development
+          ANONYMIZED_TELEMETRY: "False"
+        run: |
+          python -m unittest backend.tests.test_platform_api backend.tests.test_rag_eval -v
+
+  frontend-checks:
+    name: Frontend Typecheck & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run Next.js production build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+        run: npm run build

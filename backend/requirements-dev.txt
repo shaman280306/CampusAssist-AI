@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# HTTP test client required by fastapi.testclient.TestClient
+httpx==0.28.1
