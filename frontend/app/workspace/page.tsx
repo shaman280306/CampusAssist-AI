@@ -23,7 +23,8 @@ import {
   Menu,
   X,
 } from "lucide-react";
-import { apiFetch, clearTokens, getTokens } from "@/lib/api";
+import { apiFetch, clearTokens, getTokens, isAbortError } from "@/lib/api";
+import { useAbortOnUnmount } from "@/lib/useAbortOnUnmount";
 import type { DocumentItem, ModuleKey, UserAccount, WorkspaceItem } from "@/lib/types";
 import OverviewView, { type DashboardData } from "@/components/OverviewView";
 import AssistantView from "@/components/AssistantView";
@@ -68,17 +69,19 @@ export default function WorkspacePage() {
     metrics: Record<string, number>;
     users: Array<{ id: string; email: string; role: string; is_active: boolean }>;
   } | null>(null);
+  const { withSignal } = useAbortOnUnmount();
 
-  const loadWorkspaceData = useCallback(async (wsId: string) => {
+  const loadWorkspaceData = useCallback(async (wsId: string, signal?: AbortSignal) => {
     const [docsRes, dashRes] = await Promise.all([
-      apiFetch<{ documents: DocumentItem[] }>(`/documents?workspace_id=${encodeURIComponent(wsId)}`),
-      apiFetch<DashboardData>(`/dashboard/overview?workspace_id=${encodeURIComponent(wsId)}`),
+      apiFetch<{ documents: DocumentItem[] }>(`/documents?workspace_id=${encodeURIComponent(wsId)}`, { signal }),
+      apiFetch<DashboardData>(`/dashboard/overview?workspace_id=${encodeURIComponent(wsId)}`, { signal }),
     ]);
+    if (signal?.aborted) return;
     setDocuments(docsRes.documents);
     setDashboard(dashRes);
   }, []);
 
-  const bootstrap = useCallback(async () => {
+  const bootstrap = useCallback(async (signal?: AbortSignal) => {
     const { access } = getTokens();
     if (!access) {
       router.replace("/auth?mode=signin");
@@ -86,9 +89,10 @@ export default function WorkspacePage() {
     }
     try {
       const [me, wsRes] = await Promise.all([
-        apiFetch<UserAccount>("/auth/me"),
-        apiFetch<{ workspaces: WorkspaceItem[] }>("/workspaces"),
+        apiFetch<UserAccount>("/auth/me", { signal }),
+        apiFetch<{ workspaces: WorkspaceItem[] }>("/workspaces", { signal }),
       ]);
+      if (signal?.aborted) return;
       setUser(me);
       if (me.profile?.theme) {
         setTheme(me.profile.theme);
@@ -98,57 +102,72 @@ export default function WorkspacePage() {
       const defaultWs = wsRes.workspaces.find((w) => w.is_default) || wsRes.workspaces[0];
       if (defaultWs) {
         setActiveWorkspaceId(defaultWs.id);
-        await loadWorkspaceData(defaultWs.id);
+        await loadWorkspaceData(defaultWs.id, signal);
       }
-    } catch {
+    } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       clearTokens();
       router.replace("/auth?mode=signin");
     }
   }, [router, loadWorkspaceData]);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     const id = setTimeout(() => {
-      if (active) bootstrap();
+      void bootstrap(controller.signal);
     }, 0);
     return () => {
-      active = false;
       clearTimeout(id);
+      controller.abort();
     };
   }, [bootstrap]);
 
   useEffect(() => {
     if (!activeWorkspaceId) return;
-    let active = true;
+    const controller = new AbortController();
     Promise.all([
-      apiFetch<{ documents: DocumentItem[] }>(`/documents?workspace_id=${encodeURIComponent(activeWorkspaceId)}`),
-      apiFetch<DashboardData>(`/dashboard/overview?workspace_id=${encodeURIComponent(activeWorkspaceId)}`),
+      apiFetch<{ documents: DocumentItem[] }>(`/documents?workspace_id=${encodeURIComponent(activeWorkspaceId)}`, {
+        signal: controller.signal,
+      }),
+      apiFetch<DashboardData>(`/dashboard/overview?workspace_id=${encodeURIComponent(activeWorkspaceId)}`, {
+        signal: controller.signal,
+      }),
     ])
       .then(([docsRes, dashRes]) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setDocuments(docsRes.documents);
         setDashboard(dashRes);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [activeWorkspaceId]);
 
   useEffect(() => {
-    if (activeModule === "admin" && user?.role === "admin") {
-      apiFetch<typeof adminData>("/admin/overview").then(setAdminData).catch(() => {});
-    }
+    if (activeModule !== "admin" || user?.role !== "admin") return;
+    const controller = new AbortController();
+    apiFetch<typeof adminData>("/admin/overview", { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) setAdminData(data);
+      })
+      .catch(() => {});
+    return () => {
+      controller.abort();
+    };
   }, [activeModule, user]);
 
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
     document.documentElement.setAttribute("data-theme", next);
-    apiFetch("/auth/me/profile", {
-      method: "PATCH",
-      body: JSON.stringify({ theme: next }),
-    }).catch(() => {});
+    void withSignal((signal) =>
+      apiFetch("/auth/me/profile", {
+        method: "PATCH",
+        body: JSON.stringify({ theme: next }),
+        signal,
+      })
+    ).catch(() => {});
   }
 
   async function handleGlobalSearch(e: React.FormEvent) {
@@ -157,10 +176,17 @@ export default function WorkspacePage() {
       setGlobalResults(null);
       return;
     }
-    const res = await apiFetch<typeof globalResults>(
-      `/search/global?q=${encodeURIComponent(globalQuery.trim())}`
-    );
-    setGlobalResults(res);
+    try {
+      const res = await withSignal((signal) =>
+        apiFetch<typeof globalResults>(
+          `/search/global?q=${encodeURIComponent(globalQuery.trim())}`,
+          { signal }
+        )
+      );
+      setGlobalResults(res);
+    } catch (err) {
+      if (!isAbortError(err)) setGlobalResults(null);
+    }
   }
 
   if (!user) {
@@ -355,7 +381,7 @@ export default function WorkspacePage() {
             <DocumentsView
               workspaceId={activeWorkspaceId}
               documents={documents}
-              onRefresh={() => loadWorkspaceData(activeWorkspaceId)}
+              onRefresh={(signal) => loadWorkspaceData(activeWorkspaceId, signal)}
             />
           )}
 

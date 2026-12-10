@@ -14,7 +14,8 @@ import {
   ArrowRight,
   BrainCircuit,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, isAbortError } from "@/lib/api";
+import { useAbortOnUnmount } from "@/lib/useAbortOnUnmount";
 import type { ModuleKey } from "@/lib/types";
 
 export interface DashboardData {
@@ -75,27 +76,31 @@ export default function OverviewView({
 }) {
   const [command, setCommand] = useState("");
   const [routingMsg, setRoutingMsg] = useState<string | null>(null);
+  const { withSignal } = useAbortOnUnmount();
 
   async function handleCommand(e: React.FormEvent) {
     e.preventDefault();
     if (!command.trim()) return;
     try {
-      const res = await apiFetch<{
-        intent: string;
-        target_module: ModuleKey;
-        message: string;
-        prompt?: string;
-        query?: string;
-        tab?: string;
-      }>("/assistant/command-route", {
-        method: "POST",
-        body: JSON.stringify({ command }),
-      });
+      const res = await withSignal((signal) =>
+        apiFetch<{
+          intent: string;
+          target_module: ModuleKey;
+          message: string;
+          prompt?: string;
+          query?: string;
+          tab?: string;
+        }>("/assistant/command-route", {
+          method: "POST",
+          body: JSON.stringify({ command }),
+          signal,
+        })
+      );
       setRoutingMsg(res.message);
       onCommandPayload({ prompt: res.prompt, query: res.query, tab: res.tab });
       onNavigate(res.target_module);
-    } catch {
-      setRoutingMsg("Unable to route command right now.");
+    } catch (err) {
+      if (!isAbortError(err)) setRoutingMsg("Unable to route command right now.");
     }
   }
 

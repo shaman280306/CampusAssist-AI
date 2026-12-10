@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Search, FileText, Sparkles } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, isAbortError } from "@/lib/api";
+import { useAbortOnUnmount } from "@/lib/useAbortOnUnmount";
 import type { DocumentItem } from "@/lib/types";
 
 export default function CampusMindView({
@@ -28,39 +29,55 @@ export default function CampusMindView({
     }>
   >([]);
   const [loading, setLoading] = useState(false);
+  const { withSignal, abortAll } = useAbortOnUnmount();
 
-  async function runSearch(qText?: string) {
-    const q = (qText ?? query).trim();
-    if (!q) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        q,
-        workspace_id: workspaceId,
-        top_k: String(topK),
-      });
-      if (docFilter) params.set("document_id", docFilter);
-      const res = await apiFetch<{ results: typeof results }>(`/search/semantic?${params.toString()}`);
-      setResults(res.results);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const runSearch = useCallback(
+    async (qText?: string, externalSignal?: AbortSignal) => {
+      const q = (qText ?? query).trim();
+      if (!q) return;
+      if (!externalSignal) abortAll();
+      setLoading(true);
+      try {
+        const execute = async (signal: AbortSignal) => {
+          const params = new URLSearchParams({
+            q,
+            workspace_id: workspaceId,
+            top_k: String(topK),
+          });
+          if (docFilter) params.set("document_id", docFilter);
+          const res = await apiFetch<{ results: typeof results }>(
+            `/search/semantic?${params.toString()}`,
+            { signal }
+          );
+          if (!signal.aborted) setResults(res.results);
+        };
+        if (externalSignal) {
+          await execute(externalSignal);
+        } else {
+          await withSignal(execute);
+        }
+      } catch (err) {
+        if (!isAbortError(err)) throw err;
+      } finally {
+        if (!externalSignal?.aborted) setLoading(false);
+      }
+    },
+    [abortAll, docFilter, query, topK, withSignal, workspaceId]
+  );
 
   useEffect(() => {
     if (!initialQuery) return;
-    let active = true;
+    const controller = new AbortController();
     const id = setTimeout(() => {
-      if (!active) return;
+      if (controller.signal.aborted) return;
       setQuery(initialQuery);
-      runSearch(initialQuery);
+      void runSearch(initialQuery, controller.signal);
     }, 0);
     return () => {
-      active = false;
       clearTimeout(id);
+      controller.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialQuery]);
+  }, [initialQuery, runSearch]);
 
   return (
     <div className="space-y-5">

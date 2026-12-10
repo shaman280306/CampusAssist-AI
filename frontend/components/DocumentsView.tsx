@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Upload, FileText, Trash2, RefreshCw, ExternalLink, AlertCircle, Pencil, Loader2 } from "lucide-react";
-import { apiFetch, getApiOrigin } from "@/lib/api";
+import { apiFetch, getApiOrigin, isAbortError } from "@/lib/api";
+import { useAbortOnUnmount } from "@/lib/useAbortOnUnmount";
 import type { DocumentItem } from "@/lib/types";
 
 export default function DocumentsView({
@@ -12,7 +13,7 @@ export default function DocumentsView({
 }: {
   workspaceId: string;
   documents: DocumentItem[];
-  onRefresh: () => Promise<void>;
+  onRefresh: (signal?: AbortSignal) => Promise<void>;
 }) {
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState("");
@@ -21,6 +22,7 @@ export default function DocumentsView({
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [editFilename, setEditFilename] = useState("");
   const [editCollection, setEditCollection] = useState("");
+  const { withSignal } = useAbortOnUnmount();
 
   const hasPendingDocs = documents.some(
     (d) => d.status !== "completed" && d.status !== "failed"
@@ -32,10 +34,14 @@ export default function DocumentsView({
 
   useEffect(() => {
     if (!hasPendingDocs) return;
+    const controller = new AbortController();
     const timer = setInterval(() => {
-      void onRefreshRef.current();
+      void onRefreshRef.current(controller.signal).catch(() => {});
     }, 2500);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
   }, [hasPendingDocs]);
 
   async function handleFileUpload(files: FileList | null) {
@@ -45,19 +51,25 @@ export default function DocumentsView({
     setUploading(true);
 
     try {
-      for (const file of Array.from(files)) {
-        const fd = new FormData();
-        fd.append("workspace_id", workspaceId);
-        fd.append("sync", "false");
-        fd.append("file", file);
-        await apiFetch("/documents/upload", { method: "POST", body: fd });
-      }
-      setStatusMsg(
-        `Queued ${files.length} PDF document(s) for background indexing. Status updates automatically.`
-      );
-      await onRefresh();
+      await withSignal(async (signal) => {
+        for (const file of Array.from(files)) {
+          if (signal.aborted) return;
+          const fd = new FormData();
+          fd.append("workspace_id", workspaceId);
+          fd.append("sync", "false");
+          fd.append("file", file);
+          await apiFetch("/documents/upload", { method: "POST", body: fd, signal });
+        }
+        if (signal.aborted) return;
+        setStatusMsg(
+          `Queued ${files.length} PDF document(s) for background indexing. Status updates automatically.`
+        );
+        await onRefresh(signal);
+      });
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Upload failed.");
+      if (!isAbortError(err)) {
+        setErrorMsg(err instanceof Error ? err.message : "Upload failed.");
+      }
     } finally {
       setUploading(false);
     }
@@ -65,22 +77,44 @@ export default function DocumentsView({
 
   async function handleDelete(doc: DocumentItem) {
     if (!confirm(`Delete "${doc.filename}" and purge its vectors permanently?`)) return;
-    await apiFetch(`/documents/${doc.id}`, { method: "DELETE" });
-    await onRefresh();
+    try {
+      await withSignal(async (signal) => {
+        await apiFetch(`/documents/${doc.id}`, { method: "DELETE", signal });
+        await onRefresh(signal);
+      });
+    } catch (err) {
+      if (!isAbortError(err)) setErrorMsg(err instanceof Error ? err.message : "Delete failed.");
+    }
   }
 
   async function handleRetry(docId: string) {
     setErrorMsg(null);
-    await apiFetch(`/documents/${docId}/retry?sync=false`, { method: "POST" });
-    setStatusMsg("Re-queued document for background indexing.");
-    await onRefresh();
+    try {
+      await withSignal(async (signal) => {
+        await apiFetch(`/documents/${docId}/retry?sync=false`, { method: "POST", signal });
+        if (signal.aborted) return;
+        setStatusMsg("Re-queued document for background indexing.");
+        await onRefresh(signal);
+      });
+    } catch (err) {
+      if (!isAbortError(err)) setErrorMsg(err instanceof Error ? err.message : "Retry failed.");
+    }
   }
 
   async function handleOpenSigned(docId: string) {
-    const res = await apiFetch<{ download_path: string }>(`/documents/${docId}/signed-url`, {
-      method: "POST",
-    });
-    window.open(`${getApiOrigin()}${res.download_path}`, "_blank", "noopener,noreferrer");
+    try {
+      await withSignal(async (signal) => {
+        const res = await apiFetch<{ download_path: string }>(`/documents/${docId}/signed-url`, {
+          method: "POST",
+          signal,
+        });
+        if (!signal.aborted) {
+          window.open(`${getApiOrigin()}${res.download_path}`, "_blank", "noopener,noreferrer");
+        }
+      });
+    } catch (err) {
+      if (!isAbortError(err)) setErrorMsg(err instanceof Error ? err.message : "Failed to open document.");
+    }
   }
 
   const filtered = documents.filter((d) =>

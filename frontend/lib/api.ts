@@ -24,7 +24,14 @@ export function clearTokens() {
   localStorage.removeItem("ca_refresh_token");
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+export function isAbortError(err: unknown): boolean {
+  return (
+    (err instanceof DOMException && err.name === "AbortError") ||
+    (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError")
+  );
+}
+
+async function refreshAccessToken(signal?: AbortSignal | null): Promise<string | null> {
   const { refresh } = getTokens();
   if (!refresh) return null;
   try {
@@ -32,6 +39,7 @@ async function refreshAccessToken(): Promise<string | null> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refresh }),
+      signal: signal ?? undefined,
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -65,7 +73,7 @@ export async function apiFetch<T = unknown>(
   });
 
   if (res.status === 401 && retryOnAuth) {
-    const newAccess = await refreshAccessToken();
+    const newAccess = await refreshAccessToken(options.signal);
     if (newAccess) {
       headers.set("Authorization", `Bearer ${newAccess}`);
       const retryRes = await fetch(`${API_BASE}${path}`, { ...options, headers });

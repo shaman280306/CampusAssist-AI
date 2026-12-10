@@ -14,7 +14,8 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import { apiFetch, getTokens } from "@/lib/api";
+import { apiFetch, getTokens, isAbortError } from "@/lib/api";
+import { useAbortOnUnmount } from "@/lib/useAbortOnUnmount";
 import type { ChatMessageItem, ConversationSummary, DocumentItem } from "@/lib/types";
 
 export default function AssistantView({
@@ -40,42 +41,60 @@ export default function AssistantView({
   const [openEvidence, setOpenEvidence] = useState<Record<string, boolean>>({});
   const [searchConv, setSearchConv] = useState("");
   const tempIdRef = useRef(0);
+  const { withSignal } = useAbortOnUnmount();
 
-  async function loadConversations() {
+  async function loadConversations(signal?: AbortSignal) {
     const res = await apiFetch<{ conversations: ConversationSummary[] }>(
-      `/assistant/conversations?workspace_id=${encodeURIComponent(workspaceId)}`
+      `/assistant/conversations?workspace_id=${encodeURIComponent(workspaceId)}`,
+      { signal }
     );
+    if (signal?.aborted) return;
     setConversations(res.conversations);
     if (res.conversations.length > 0 && !activeConvId) {
-      await selectConversation(res.conversations[0].id);
+      await selectConversation(res.conversations[0].id, signal);
     }
   }
 
-  async function selectConversation(convId: string) {
+  async function selectConversation(convId: string, externalSignal?: AbortSignal) {
     setActiveConvId(convId);
-    const detail = await apiFetch<{ messages: ChatMessageItem[]; mode: "smart" | "strict" }>(
-      `/assistant/conversations/${convId}`
-    );
-    setMessages(detail.messages || []);
-    if (detail.mode) setMode(detail.mode);
+    try {
+      const execute = async (signal: AbortSignal) => {
+        const detail = await apiFetch<{ messages: ChatMessageItem[]; mode: "smart" | "strict" }>(
+          `/assistant/conversations/${convId}`,
+          { signal }
+        );
+        if (signal.aborted) return;
+        setMessages(detail.messages || []);
+        if (detail.mode) setMode(detail.mode);
+      };
+      if (externalSignal) {
+        await execute(externalSignal);
+      } else {
+        await withSignal(execute);
+      }
+    } catch (err) {
+      if (!isAbortError(err)) throw err;
+    }
   }
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     (async () => {
       try {
         const res = await apiFetch<{ conversations: ConversationSummary[] }>(
-          `/assistant/conversations?workspace_id=${encodeURIComponent(workspaceId)}`
+          `/assistant/conversations?workspace_id=${encodeURIComponent(workspaceId)}`,
+          { signal: controller.signal }
         );
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setConversations(res.conversations);
         if (res.conversations.length > 0) {
           const firstId = res.conversations[0].id;
           setActiveConvId(firstId);
           const detail = await apiFetch<{ messages: ChatMessageItem[]; mode: "smart" | "strict" }>(
-            `/assistant/conversations/${firstId}`
+            `/assistant/conversations/${firstId}`,
+            { signal: controller.signal }
           );
-          if (!active) return;
+          if (controller.signal.aborted) return;
           setMessages(detail.messages || []);
           if (detail.mode) setMode(detail.mode);
         } else {
@@ -83,11 +102,11 @@ export default function AssistantView({
           setMessages([]);
         }
       } catch {
-        // ignore initial load error
+        // ignore initial load or abort error
       }
     })();
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [workspaceId]);
 
@@ -101,22 +120,37 @@ export default function AssistantView({
   }, [initialPrompt, onClearInitialPrompt]);
 
   async function handleNewChat() {
-    const created = await apiFetch<{ id: string }>("/assistant/conversations", {
-      method: "POST",
-      body: JSON.stringify({ workspace_id: workspaceId, mode }),
-    });
-    setActiveConvId(created.id);
-    setMessages([]);
-    await loadConversations();
+    try {
+      await withSignal(async (signal) => {
+        const created = await apiFetch<{ id: string }>("/assistant/conversations", {
+          method: "POST",
+          body: JSON.stringify({ workspace_id: workspaceId, mode }),
+          signal,
+        });
+        if (signal.aborted) return;
+        setActiveConvId(created.id);
+        setMessages([]);
+        await loadConversations(signal);
+      });
+    } catch (err) {
+      if (!isAbortError(err)) throw err;
+    }
   }
 
   async function handleDeleteConv(id: string) {
-    await apiFetch(`/assistant/conversations/${id}`, { method: "DELETE" });
-    if (activeConvId === id) {
-      setActiveConvId(null);
-      setMessages([]);
+    try {
+      await withSignal(async (signal) => {
+        await apiFetch(`/assistant/conversations/${id}`, { method: "DELETE", signal });
+        if (signal.aborted) return;
+        if (activeConvId === id) {
+          setActiveConvId(null);
+          setMessages([]);
+        }
+        await loadConversations(signal);
+      });
+    } catch (err) {
+      if (!isAbortError(err)) throw err;
     }
-    await loadConversations();
   }
 
   async function handleAsk(questionText?: string) {
@@ -141,40 +175,46 @@ export default function AssistantView({
     setMessages((prev) => [...prev, tempUser]);
 
     try {
-      const res = await apiFetch<{
-        conversation_id: string;
-        message_id: string;
-        answer: string;
-        evidence_status: ChatMessageItem["evidence_status"];
-        query_category: string;
-        citations: ChatMessageItem["citations"];
-        followups: string[];
-      }>("/assistant/ask", {
-        method: "POST",
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          conversation_id: activeConvId,
-          question: q,
-          mode,
-          document_ids: selectedDocIds.length > 0 ? selectedDocIds : null,
-        }),
-      });
+      await withSignal(async (signal) => {
+        const res = await apiFetch<{
+          conversation_id: string;
+          message_id: string;
+          answer: string;
+          evidence_status: ChatMessageItem["evidence_status"];
+          query_category: string;
+          citations: ChatMessageItem["citations"];
+          followups: string[];
+        }>("/assistant/ask", {
+          method: "POST",
+          body: JSON.stringify({
+            workspace_id: workspaceId,
+            conversation_id: activeConvId,
+            question: q,
+            mode,
+            document_ids: selectedDocIds.length > 0 ? selectedDocIds : null,
+          }),
+          signal,
+        });
+        if (signal.aborted) return;
 
-      setActiveConvId(res.conversation_id);
-      const aiMsg: ChatMessageItem = {
-        id: res.message_id,
-        role: "assistant",
-        content: res.answer,
-        query_category: res.query_category,
-        evidence_status: res.evidence_status,
-        followups: res.followups,
-        citations: res.citations,
-        created_at: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, aiMsg]);
-      await loadConversations();
+        setActiveConvId(res.conversation_id);
+        const aiMsg: ChatMessageItem = {
+          id: res.message_id,
+          role: "assistant",
+          content: res.answer,
+          query_category: res.query_category,
+          evidence_status: res.evidence_status,
+          followups: res.followups,
+          citations: res.citations,
+          created_at: new Date().toISOString(),
+        };
+        setMessages((prev) => [...prev, aiMsg]);
+        await loadConversations(signal);
+      });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to generate response.");
+      if (!isAbortError(err)) {
+        setError(err instanceof Error ? err.message : "Failed to generate response.");
+      }
     } finally {
       setLoading(false);
     }
@@ -182,19 +222,29 @@ export default function AssistantView({
 
   async function handleExport() {
     if (!activeConvId) return;
-    const { access } = getTokens();
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
-    const res = await fetch(`${apiBase}/assistant/conversations/${activeConvId}/export`, {
-      headers: { Authorization: `Bearer ${access}` },
-    });
-    const text = await res.text();
-    const blob = new Blob([text], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `CampusAssist_Transcript_${activeConvId.slice(0, 8)}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      await withSignal(async (signal) => {
+        const { access } = getTokens();
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
+        const res = await fetch(`${apiBase}/assistant/conversations/${activeConvId}/export`, {
+          headers: { Authorization: `Bearer ${access}` },
+          signal,
+        });
+        const text = await res.text();
+        if (signal.aborted) return;
+        const blob = new Blob([text], { type: "text/plain" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `CampusAssist_Transcript_${activeConvId.slice(0, 8)}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+    } catch (err) {
+      if (!isAbortError(err)) {
+        setError(err instanceof Error ? err.message : "Export failed.");
+      }
+    }
   }
 
   function renderEvidenceBadge(status: ChatMessageItem["evidence_status"]) {

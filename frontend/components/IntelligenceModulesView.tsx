@@ -15,7 +15,8 @@ import {
   Shield,
   Pencil,
 } from "lucide-react";
-import { apiFetch, getTokens, clearTokens } from "@/lib/api";
+import { apiFetch, getTokens, clearTokens, isAbortError } from "@/lib/api";
+import { useAbortOnUnmount } from "@/lib/useAbortOnUnmount";
 import type { DocumentItem, WorkspaceItem, UserAccount } from "@/lib/types";
 
 export function ResearchPilotView({
@@ -30,25 +31,28 @@ export function ResearchPilotView({
   const [analysis, setAnalysis] = useState("");
   const [sessions, setSessions] = useState<Array<{ id: string; title: string; analysis: string; created_at: string }>>([]);
   const [loading, setLoading] = useState(false);
+  const { withSignal } = useAbortOnUnmount();
 
-  async function loadSessions() {
+  async function loadSessions(signal?: AbortSignal) {
     const res = await apiFetch<{ sessions: typeof sessions }>(
-      `/research/sessions?workspace_id=${encodeURIComponent(workspaceId)}`
+      `/research/sessions?workspace_id=${encodeURIComponent(workspaceId)}`,
+      { signal }
     );
-    setSessions(res.sessions);
+    if (!signal?.aborted) setSessions(res.sessions);
   }
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     apiFetch<{ sessions: typeof sessions }>(
-      `/research/sessions?workspace_id=${encodeURIComponent(workspaceId)}`
+      `/research/sessions?workspace_id=${encodeURIComponent(workspaceId)}`,
+      { signal: controller.signal }
     )
       .then((res) => {
-        if (active) setSessions(res.sessions);
+        if (!controller.signal.aborted) setSessions(res.sessions);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [workspaceId]);
 
@@ -56,17 +60,23 @@ export function ResearchPilotView({
     if (selectedIds.length < 2) return;
     setLoading(true);
     try {
-      const res = await apiFetch<{ analysis: string }>("/research/compare", {
-        method: "POST",
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          document_ids: selectedIds,
-          research_question: question,
-          title: `Comparison (${selectedIds.length} documents)`,
-        }),
+      await withSignal(async (signal) => {
+        const res = await apiFetch<{ analysis: string }>("/research/compare", {
+          method: "POST",
+          body: JSON.stringify({
+            workspace_id: workspaceId,
+            document_ids: selectedIds,
+            research_question: question,
+            title: `Comparison (${selectedIds.length} documents)`,
+          }),
+          signal,
+        });
+        if (signal.aborted) return;
+        setAnalysis(res.analysis);
+        await loadSessions(signal);
       });
-      setAnalysis(res.analysis);
-      await loadSessions();
+    } catch (err) {
+      if (!isAbortError(err)) throw err;
     } finally {
       setLoading(false);
     }
@@ -153,36 +163,44 @@ export function AcademicRadarView({ workspaceId }: { workspaceId: string }) {
   const [editingEvId, setEditingEvId] = useState<string | null>(null);
   const [editEvTitle, setEditEvTitle] = useState("");
   const [editEvDate, setEditEvDate] = useState("");
+  const { withSignal } = useAbortOnUnmount();
 
-  async function loadEvents() {
+  async function loadEvents(signal?: AbortSignal) {
     const res = await apiFetch<{ events: typeof events }>(
-      `/academic-radar/events?workspace_id=${encodeURIComponent(workspaceId)}`
+      `/academic-radar/events?workspace_id=${encodeURIComponent(workspaceId)}`,
+      { signal }
     );
-    setEvents(res.events);
+    if (!signal?.aborted) setEvents(res.events);
   }
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     apiFetch<{ events: typeof events }>(
-      `/academic-radar/events?workspace_id=${encodeURIComponent(workspaceId)}`
+      `/academic-radar/events?workspace_id=${encodeURIComponent(workspaceId)}`,
+      { signal: controller.signal }
     )
       .then((res) => {
-        if (active) setEvents(res.events);
+        if (!controller.signal.aborted) setEvents(res.events);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [workspaceId]);
 
   async function handleScan() {
     setScanning(true);
     try {
-      await apiFetch("/academic-radar/scan", {
-        method: "POST",
-        body: JSON.stringify({ workspace_id: workspaceId }),
+      await withSignal(async (signal) => {
+        await apiFetch("/academic-radar/scan", {
+          method: "POST",
+          body: JSON.stringify({ workspace_id: workspaceId }),
+          signal,
+        });
+        await loadEvents(signal);
       });
-      await loadEvents();
+    } catch (err) {
+      if (!isAbortError(err)) throw err;
     } finally {
       setScanning(false);
     }
@@ -390,34 +408,42 @@ export function KnowledgeGraphView({ workspaceId }: { workspaceId: string }) {
   }>({ nodes: [], edges: [] });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const { withSignal } = useAbortOnUnmount();
   const [loading, setLoading] = useState(false);
 
   async function loadGraph(rebuild = false) {
     setLoading(true);
     try {
-      const res = await apiFetch<typeof graph>(
-        `/knowledge-graph?workspace_id=${encodeURIComponent(workspaceId)}&rebuild=${rebuild}`
-      );
-      setGraph(res);
-      if (res.nodes?.length) setSelectedNodeId(res.nodes[0].id);
+      await withSignal(async (signal) => {
+        const res = await apiFetch<typeof graph>(
+          `/knowledge-graph?workspace_id=${encodeURIComponent(workspaceId)}&rebuild=${rebuild}`,
+          { signal }
+        );
+        if (signal.aborted) return;
+        setGraph(res);
+        if (res.nodes?.length) setSelectedNodeId(res.nodes[0].id);
+      });
+    } catch (err) {
+      if (!isAbortError(err)) throw err;
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     apiFetch<typeof graph>(
-      `/knowledge-graph?workspace_id=${encodeURIComponent(workspaceId)}&rebuild=false`
+      `/knowledge-graph?workspace_id=${encodeURIComponent(workspaceId)}&rebuild=false`,
+      { signal: controller.signal }
     )
       .then((res) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setGraph(res);
         if (res.nodes?.length) setSelectedNodeId(res.nodes[0].id);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [workspaceId]);
 
@@ -565,9 +591,17 @@ export function LineageView({ workspaceId }: { workspaceId: string }) {
   >([]);
 
   useEffect(() => {
-    apiFetch<{ lineage: typeof items }>(`/lineage?workspace_id=${encodeURIComponent(workspaceId)}`)
-      .then((res) => setItems(res.lineage))
+    const controller = new AbortController();
+    apiFetch<{ lineage: typeof items }>(`/lineage?workspace_id=${encodeURIComponent(workspaceId)}`, {
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!controller.signal.aborted) setItems(res.lineage);
+      })
       .catch(() => {});
+    return () => {
+      controller.abort();
+    };
   }, [workspaceId]);
 
   return (
@@ -650,16 +684,17 @@ export function WorkspacesProductivityView({
 
   useEffect(() => {
     if (mode !== "productivity") return;
-    let active = true;
+    const controller = new AbortController();
     apiFetch<{ tasks: typeof tasks }>(
-      `/tasks?workspace_id=${encodeURIComponent(activeWorkspaceId)}`
+      `/tasks?workspace_id=${encodeURIComponent(activeWorkspaceId)}`,
+      { signal: controller.signal }
     )
       .then((res) => {
-        if (active) setTasks(res.tasks);
+        if (!controller.signal.aborted) setTasks(res.tasks);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [mode, activeWorkspaceId]);
 

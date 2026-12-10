@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { BookOpen, Sparkles, CheckCircle2, XCircle, RotateCw, Download, Mic } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, isAbortError } from "@/lib/api";
+import { useAbortOnUnmount } from "@/lib/useAbortOnUnmount";
 import type { DocumentItem } from "@/lib/types";
 
 interface QuizQuestion {
@@ -74,6 +75,7 @@ export default function StudyForgeView({
 
   // Viva
   const [vivaOut, setVivaOut] = useState("");
+  const { withSignal } = useAbortOnUnmount();
 
   useEffect(() => {
     if (!initialTab || !["summary", "notes", "quiz", "flashcards", "viva"].includes(initialTab)) return;
@@ -81,39 +83,46 @@ export default function StudyForgeView({
     return () => clearTimeout(id);
   }, [initialTab]);
 
-  async function refreshSavedStudyAssets() {
+  async function refreshSavedStudyAssets(signal?: AbortSignal) {
     const [nRes, fRes] = await Promise.all([
-      apiFetch<{ notes: typeof savedNotes }>(`/studyforge/notes?workspace_id=${encodeURIComponent(workspaceId)}`),
-      apiFetch<{ decks: typeof decks }>(`/studyforge/flashcards?workspace_id=${encodeURIComponent(workspaceId)}`),
+      apiFetch<{ notes: typeof savedNotes }>(`/studyforge/notes?workspace_id=${encodeURIComponent(workspaceId)}`, { signal }),
+      apiFetch<{ decks: typeof decks }>(`/studyforge/flashcards?workspace_id=${encodeURIComponent(workspaceId)}`, { signal }),
     ]);
+    if (signal?.aborted) return;
     setSavedNotes(nRes.notes);
     setDecks(fRes.decks);
   }
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     Promise.all([
-      apiFetch<{ notes: typeof savedNotes }>(`/studyforge/notes?workspace_id=${encodeURIComponent(workspaceId)}`),
-      apiFetch<{ decks: typeof decks }>(`/studyforge/flashcards?workspace_id=${encodeURIComponent(workspaceId)}`),
+      apiFetch<{ notes: typeof savedNotes }>(`/studyforge/notes?workspace_id=${encodeURIComponent(workspaceId)}`, {
+        signal: controller.signal,
+      }),
+      apiFetch<{ decks: typeof decks }>(`/studyforge/flashcards?workspace_id=${encodeURIComponent(workspaceId)}`, {
+        signal: controller.signal,
+      }),
     ])
       .then(([nRes, fRes]) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setSavedNotes(nRes.notes);
         setDecks(fRes.decks);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [workspaceId]);
 
-  async function runAction(fn: () => Promise<void>) {
+  async function runAction(fn: (signal: AbortSignal) => Promise<void>) {
     setError(null);
     setLoading(true);
     try {
-      await fn();
+      await withSignal(fn);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Operation failed.");
+      if (!isAbortError(err)) {
+        setError(err instanceof Error ? err.message : "Operation failed.");
+      }
     } finally {
       setLoading(false);
     }
@@ -193,7 +202,7 @@ export default function StudyForgeView({
             <button
               disabled={loading}
               onClick={() =>
-                runAction(async () => {
+                runAction(async (signal) => {
                   const res = await apiFetch<{ content: string }>("/studyforge/summarize", {
                     method: "POST",
                     body: JSON.stringify({
@@ -201,8 +210,9 @@ export default function StudyForgeView({
                       document_id: selectedDocId || null,
                       summary_type: summaryType,
                     }),
+                    signal,
                   });
-                  setSummaryOut(res.content);
+                  if (!signal.aborted) setSummaryOut(res.content);
                 })
               }
               className="px-4 py-2 rounded-lg bg-[#4f8cff] hover:bg-[#3b7aed] text-white text-xs font-semibold cursor-pointer"
@@ -233,7 +243,7 @@ export default function StudyForgeView({
             <button
               disabled={loading}
               onClick={() =>
-                runAction(async () => {
+                runAction(async (signal) => {
                   const res = await apiFetch<{ content: string }>("/studyforge/notes/generate", {
                     method: "POST",
                     body: JSON.stringify({
@@ -241,9 +251,11 @@ export default function StudyForgeView({
                       document_id: selectedDocId || null,
                       notes_format: notesFormat,
                     }),
+                    signal,
                   });
+                  if (signal.aborted) return;
                   setNotesOut(res.content);
-                  await refreshSavedStudyAssets();
+                  await refreshSavedStudyAssets(signal);
                 })
               }
               className="px-4 py-2 rounded-lg bg-[#4f8cff] text-white text-xs font-semibold cursor-pointer"
@@ -315,7 +327,7 @@ export default function StudyForgeView({
             <button
               disabled={loading}
               onClick={() =>
-                runAction(async () => {
+                runAction(async (signal) => {
                   const res = await apiFetch<typeof activeQuiz>("/studyforge/quizzes/generate", {
                     method: "POST",
                     body: JSON.stringify({
@@ -324,7 +336,9 @@ export default function StudyForgeView({
                       count: quizCount,
                       difficulty: quizDiff,
                     }),
+                    signal,
                   });
+                  if (signal.aborted) return;
                   setActiveQuiz(res);
                   setQuizIdx(0);
                   setAnswers({});
@@ -382,12 +396,12 @@ export default function StudyForgeView({
                 ) : (
                   <button
                     onClick={() =>
-                      runAction(async () => {
+                      runAction(async (signal) => {
                         const res = await apiFetch<typeof quizResult>(
                           `/studyforge/quizzes/${activeQuiz.quiz_id}/submit`,
-                          { method: "POST", body: JSON.stringify({ answers }) }
+                          { method: "POST", body: JSON.stringify({ answers }), signal }
                         );
-                        setQuizResult(res);
+                        if (!signal.aborted) setQuizResult(res);
                       })
                     }
                     className="px-4 py-1.5 rounded-lg bg-emerald-500 text-black text-xs font-bold cursor-pointer"
@@ -429,7 +443,7 @@ export default function StudyForgeView({
             <button
               disabled={loading}
               onClick={() =>
-                runAction(async () => {
+                runAction(async (signal) => {
                   await apiFetch("/studyforge/flashcards/generate", {
                     method: "POST",
                     body: JSON.stringify({
@@ -437,8 +451,10 @@ export default function StudyForgeView({
                       document_id: selectedDocId || null,
                       count: 6,
                     }),
+                    signal,
                   });
-                  await refreshSavedStudyAssets();
+                  await refreshSavedStudyAssets(signal);
+                  if (signal.aborted) return;
                   setActiveDeckIdx(0);
                   setCardIdx(0);
                   setFlipped(false);
@@ -512,12 +528,13 @@ export default function StudyForgeView({
                 <div className="flex gap-2">
                   <button
                     onClick={() =>
-                      runAction(async () => {
+                      runAction(async (signal) => {
                         await apiFetch(`/studyforge/flashcards/cards/${currentCard.id}`, {
                           method: "PATCH",
                           body: JSON.stringify({ status: "needs_revision" }),
+                          signal,
                         });
-                        await refreshSavedStudyAssets();
+                        await refreshSavedStudyAssets(signal);
                       })
                     }
                     className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-300 text-xs font-semibold cursor-pointer"
@@ -526,12 +543,13 @@ export default function StudyForgeView({
                   </button>
                   <button
                     onClick={() =>
-                      runAction(async () => {
+                      runAction(async (signal) => {
                         await apiFetch(`/studyforge/flashcards/cards/${currentCard.id}`, {
                           method: "PATCH",
                           body: JSON.stringify({ status: "known" }),
+                          signal,
                         });
-                        await refreshSavedStudyAssets();
+                        await refreshSavedStudyAssets(signal);
                       })
                     }
                     className="px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-semibold cursor-pointer"
@@ -555,15 +573,16 @@ export default function StudyForgeView({
           <button
             disabled={loading}
             onClick={() =>
-              runAction(async () => {
+              runAction(async (signal) => {
                 const res = await apiFetch<{ content: string }>("/studyforge/viva", {
                   method: "POST",
                   body: JSON.stringify({
                     workspace_id: workspaceId,
                     document_id: selectedDocId || null,
                   }),
+                  signal,
                 });
-                setVivaOut(res.content);
+                if (!signal.aborted) setVivaOut(res.content);
               })
             }
             className="px-4 py-2 rounded-lg bg-[#4f8cff] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
