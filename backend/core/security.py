@@ -30,7 +30,7 @@ def create_access_token(user_id: str, role: str, email: str) -> str:
     settings = get_settings()
     now = datetime.now(timezone.utc)
     payload = {
-        "sub": user_id,
+        "sub": str(user_id),
         "role": role,
         "email": email,
         "type": "access",
@@ -44,7 +44,7 @@ def create_refresh_token(user_id: str) -> str:
     settings = get_settings()
     now = datetime.now(timezone.utc)
     payload = {
-        "sub": user_id,
+        "sub": str(user_id),
         "type": "refresh",
         "jti": secrets.token_hex(12),
         "iat": int(now.timestamp()),
@@ -88,7 +88,7 @@ def create_signed_file_token(document_id: str, user_id: str, expires_in: int = N
     settings = get_settings()
     ttl = expires_in or settings.SIGNED_URL_EXPIRE_SECONDS
     exp = int(time.time()) + ttl
-    msg = f"{document_id}:{user_id}:{exp}".encode("utf-8")
+    msg = f"{str(document_id)}:{str(user_id)}:{exp}".encode("utf-8")
     sig = hmac.new(settings.JWT_SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()
     return f"{exp}.{sig}", exp
 
@@ -101,7 +101,7 @@ def verify_signed_file_token(document_id: str, user_id: str, token: str) -> bool
         exp = int(exp_str)
         if time.time() > exp:
             return False
-        msg = f"{document_id}:{user_id}:{exp}".encode("utf-8")
+        msg = f"{str(document_id)}:{str(user_id)}:{exp}".encode("utf-8")
         expected_sig = hmac.new(settings.JWT_SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()
         return hmac.compare_digest(sig, expected_sig)
     except Exception:

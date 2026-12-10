@@ -12,7 +12,7 @@ from backend.core.security import (
     decode_token,
     rate_limiter,
 )
-from backend.core.dependencies import get_current_user, log_audit_event
+from backend.core.dependencies import get_current_user, log_audit_event, set_rls_user_context
 from backend.core.config import get_settings
 from backend.db.database import get_db
 from backend.db.models import User, Profile, Workspace, WorkspaceMember
@@ -65,7 +65,7 @@ class ProfileUpdateRequest(BaseModel):
 
 def _serialize_user(user: User, profile: Profile | None) -> dict:
     return {
-        "id": user.id,
+        "id": str(user.id),
         "email": user.email,
         "role": user.role,
         "is_verified": user.is_verified,
@@ -108,6 +108,7 @@ def signup(payload: SignUpRequest, db: Session = Depends(get_db)):
     )
     db.add(user)
     db.flush()
+    set_rls_user_context(db, user.id)
 
     profile = Profile(user_id=user.id, full_name=payload.full_name.strip())
     db.add(profile)
@@ -123,18 +124,24 @@ def signup(payload: SignUpRequest, db: Session = Depends(get_db)):
     db.flush()
     db.add(WorkspaceMember(workspace_id=default_ws.id, user_id=user.id, role="owner"))
 
+    user_id_str = str(user.id)
+    ws_id_str = str(default_ws.id)
     db.commit()
+    set_rls_user_context(db, user_id_str)
     db.refresh(user)
     db.refresh(profile)
+    user_payload = _serialize_user(user, profile)
+    user_role = user.role
+    user_email = user.email
 
-    log_audit_event(db, user.id, "user_registered", "user", user.id, f"Registered {email}")
+    log_audit_event(db, user_id_str, "user_registered", "user", user_id_str, f"Registered {email}")
 
     settings = get_settings()
     resp = {
-        "user": _serialize_user(user, profile),
-        "default_workspace_id": default_ws.id,
-        "access_token": create_access_token(user.id, user.role, user.email),
-        "refresh_token": create_refresh_token(user.id),
+        "user": user_payload,
+        "default_workspace_id": ws_id_str,
+        "access_token": create_access_token(user_id_str, user_role, user_email),
+        "refresh_token": create_refresh_token(user_id_str),
         "token_type": "bearer",
     }
     # In local dev without SMTP, expose verification token strictly for dev verification workflow
@@ -155,13 +162,18 @@ def signin(payload: SignInRequest, db: Session = Depends(get_db)):
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is deactivated.")
 
-    profile = db.query(Profile).filter(Profile.user_id == user.id).first()
-    log_audit_event(db, user.id, "user_signin", "user", user.id, "Successful sign-in")
+    set_rls_user_context(db, user.id)
+    profile = db.query(Profile).filter(Profile.user_id == str(user.id)).first()
+    user_id_str = str(user.id)
+    user_role = user.role
+    user_email = user.email
+    user_payload = _serialize_user(user, profile)
+    log_audit_event(db, user_id_str, "user_signin", "user", user_id_str, "Successful sign-in")
 
     return {
-        "user": _serialize_user(user, profile),
-        "access_token": create_access_token(user.id, user.role, user.email),
-        "refresh_token": create_refresh_token(user.id),
+        "user": user_payload,
+        "access_token": create_access_token(user_id_str, user_role, user_email),
+        "refresh_token": create_refresh_token(user_id_str),
         "token_type": "bearer",
     }
 
@@ -267,6 +279,7 @@ def update_profile(
             setattr(profile, field, val)
 
     db.commit()
+    set_rls_user_context(db, current_user.id)
     db.refresh(profile)
     return _serialize_user(current_user, profile)
 

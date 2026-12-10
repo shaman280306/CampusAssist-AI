@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
+import uuid
 
 # Use an isolated test SQLite database file so production/local DB is never polluted
 TEST_DB = os.path.join(tempfile.gettempdir(), "campusassist_test_v2.db")
@@ -246,6 +247,20 @@ class TestCampusAssistPlatformV2(unittest.TestCase):
             normalize_database_url("sqlite:///C:/tmp/campusassist_test.db"),
             "sqlite:///C:/tmp/campusassist_test.db",
         )
+
+    def test_uuid_str_and_jwt_serialization(self):
+        from backend.core.security import create_access_token, create_refresh_token, decode_token
+        from backend.db.models import UUIDStr
+
+        uid = uuid.uuid4()
+        access = create_access_token(uid, "student", "uuid_test@university.edu")
+        refresh = create_refresh_token(uid)
+        self.assertEqual(decode_token(access, expected_type="access")["sub"], str(uid))
+        self.assertEqual(decode_token(refresh, expected_type="refresh")["sub"], str(uid))
+
+        col_type = UUIDStr()
+        self.assertEqual(col_type.process_result_value(uid, None), str(uid))
+        self.assertIsNone(col_type.process_result_value(None, None))
 
 
 if __name__ == "__main__":

@@ -12,6 +12,12 @@ from backend.db.models import User, Workspace, WorkspaceMember, AuditLog, UsageR
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+def set_rls_user_context(db: Session, user_id: str | None) -> None:
+    """Propagate authenticated tenant identity to PostgreSQL session for RLS enforcement."""
+    if user_id and db.bind is not None and db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(user_id)})
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
@@ -42,8 +48,7 @@ def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account inactive or not found.")
 
     # Propagate authenticated tenant identity to PostgreSQL session for RLS enforcement
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": user.id})
+    set_rls_user_context(db, user.id)
     return user
 
 
@@ -70,7 +75,7 @@ def require_workspace_access(
     if not ws:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")
 
-    if ws.owner_id == user.id:
+    if str(ws.owner_id) == str(user.id):
         return ws
 
     membership = (
