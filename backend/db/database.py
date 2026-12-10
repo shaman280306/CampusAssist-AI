@@ -7,20 +7,31 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalize_database_url(url: str) -> str:
+    """Normalize cloud PostgreSQL URLs to explicitly use the psycopg2 DBAPI."""
+    raw = (url or "").strip()
+    if raw.startswith("postgres://"):
+        return "postgresql+psycopg2://" + raw[len("postgres://"):]
+    if raw.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + raw[len("postgresql://"):]
+    return raw
+
+
 settings = get_settings()
+database_url = normalize_database_url(settings.DATABASE_URL)
 
 connect_args = {}
-if settings.DATABASE_URL.startswith("sqlite"):
+if database_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
 
 engine = create_engine(
-    settings.DATABASE_URL,
+    database_url,
     connect_args=connect_args,
     pool_pre_ping=True,
 )
 
 # Enforce foreign keys on SQLite to match PostgreSQL referential integrity
-if settings.DATABASE_URL.startswith("sqlite"):
+if database_url.startswith("sqlite"):
     @event.listens_for(engine, "connect")
     def set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()

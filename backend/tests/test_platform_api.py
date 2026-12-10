@@ -12,7 +12,7 @@ os.environ["APP_ENV"] = "development"
 
 from fastapi.testclient import TestClient
 from backend.main import app
-from backend.db.database import init_db, SessionLocal
+from backend.db.database import init_db, SessionLocal, normalize_database_url
 from backend.db.models import User
 
 
@@ -228,6 +228,24 @@ class TestCampusAssistPlatformV2(unittest.TestCase):
         # 11. Account deletion cleanup
         self.assertEqual(self.client.delete("/api/v1/auth/me", headers=headers_a).status_code, 200)
         self.assertEqual(self.client.delete("/api/v1/auth/me", headers=headers_b).status_code, 200)
+
+    def test_database_url_normalization(self):
+        self.assertEqual(
+            normalize_database_url("postgres://user:pass@db.example.com:5432/campusassist"),
+            "postgresql+psycopg2://user:pass@db.example.com:5432/campusassist",
+        )
+        self.assertEqual(
+            normalize_database_url("postgresql://user:pass@db.example.com:5432/campusassist?sslmode=require"),
+            "postgresql+psycopg2://user:pass@db.example.com:5432/campusassist?sslmode=require",
+        )
+        self.assertEqual(
+            normalize_database_url("postgresql+psycopg2://user:pass@localhost:5432/campusassist"),
+            "postgresql+psycopg2://user:pass@localhost:5432/campusassist",
+        )
+        self.assertEqual(
+            normalize_database_url("sqlite:///C:/tmp/campusassist_test.db"),
+            "sqlite:///C:/tmp/campusassist_test.db",
+        )
 
 
 if __name__ == "__main__":
