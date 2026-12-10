@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, UploadFile, File, Form, BackgroundTasks, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -78,7 +78,10 @@ async def upload_document(
             background_tasks=background_tasks,
             process_sync=sync,
         )
-        return _serialize_doc(doc, job)
+        payload = _serialize_doc(doc, job)
+        if not sync:
+            return JSONResponse(status_code=202, content=payload)
+        return payload
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -199,9 +202,9 @@ def retry_document_processing(
         process_document_job(str(doc.id), str(job.id), owner_id=str(current_user.id))
         db.refresh(doc)
         db.refresh(job)
-    else:
-        background_tasks.add_task(process_document_job, str(doc.id), str(job.id), str(current_user.id))
-    return _serialize_doc(doc, job)
+        return _serialize_doc(doc, job)
+    background_tasks.add_task(process_document_job, str(doc.id), str(job.id), str(current_user.id))
+    return JSONResponse(status_code=202, content=_serialize_doc(doc, job))
 
 
 @router.delete("/{document_id}")

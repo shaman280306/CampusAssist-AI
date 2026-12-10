@@ -1,4 +1,7 @@
+import hashlib
+import math
 import os
+import re
 import sys
 import chromadb
 from backend.core.config import get_settings
@@ -12,10 +15,80 @@ if settings.LEGACY_RAG_DIR not in sys.path:
 _EMBEDDINGS_CACHE = None
 _RERANKER_CACHE = None
 
+_STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "do", "does", "for", "from",
+    "has", "have", "how", "in", "is", "it", "of", "on", "or", "that", "the",
+    "this", "to", "was", "were", "what", "when", "where", "which", "who", "why",
+    "will", "with",
+})
+
+
+def _tokenize_terms(text: str) -> list[str]:
+    return [t for t in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(t) >= 2 and t not in _STOPWORDS]
+
+
+class LightweightHashingEmbeddings:
+    """Zero-PyTorch 384-dim L2-normalized feature-hashing embeddings for low-RAM production."""
+
+    DIM = 384
+
+    def _embed_one(self, text: str) -> list[float]:
+        vec = [0.0] * self.DIM
+        tokens = re.findall(r"[a-z0-9]+", (text or "").lower())
+        features: list[tuple[str, float]] = []
+        for idx, tok in enumerate(tokens):
+            weight = 0.35 if tok in _STOPWORDS else 1.0
+            features.append((f"w:{tok}", weight))
+            if idx + 1 < len(tokens):
+                features.append((f"b:{tok}_{tokens[idx + 1]}", 0.8))
+            if len(tok) >= 4:
+                for start in range(len(tok) - 2):
+                    features.append((f"c:{tok[start:start + 3]}", 0.3))
+        if not features:
+            return vec
+        for feat, w in features:
+            digest = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
+            bucket = int.from_bytes(digest[:4], "little") % self.DIM
+            sign = 1.0 if (digest[4] & 1) == 0 else -1.0
+            vec[bucket] += sign * w
+        norm = math.sqrt(sum(v * v for v in vec))
+        if norm > 0.0:
+            vec = [v / norm for v in vec]
+        return vec
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._embed_one(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed_one(text)
+
+
+def lightweight_rerank_candidates(query: str, candidates: list[dict]) -> list[dict]:
+    """Scores retrieved chunks using lexical overlap + vector similarity without CrossEncoder RAM."""
+    q_terms = set(_tokenize_terms(query))
+    q_list = _tokenize_terms(query)
+    q_bigrams = {f"{q_list[i]}_{q_list[i + 1]}" for i in range(len(q_list) - 1)}
+
+    for c in candidates:
+        content = c.get("content", "")
+        c_terms = set(_tokenize_terms(content))
+        c_list = _tokenize_terms(content)
+        c_bigrams = {f"{c_list[i]}_{c_list[i + 1]}" for i in range(len(c_list) - 1)}
+
+        overlap = (len(q_terms & c_terms) / len(q_terms)) if q_terms else 0.0
+        bigram_bonus = (0.15 * (len(q_bigrams & c_bigrams) / len(q_bigrams))) if q_bigrams else 0.0
+        sim_bonus = 0.25 * max(0.0, float(c.get("vector_similarity", 0.0)) - 0.15) if overlap > 0 else 0.0
+        c["rerank_score"] = round(min(1.0, 0.75 * overlap + bigram_bonus + sim_bonus), 4)
+
+    candidates.sort(key=lambda x: (x["rerank_score"], x.get("vector_similarity", 0.0)), reverse=True)
+    return candidates
+
 
 def get_embeddings():
-    """Reuses the existing all-MiniLM-L6-v2 embeddings model singleton."""
+    """Returns lightweight hashing embeddings in low-RAM production, or all-MiniLM-L6-v2 locally."""
     global _EMBEDDINGS_CACHE
+    if get_settings().use_lightweight_ml:
+        return LightweightHashingEmbeddings()
     if _EMBEDDINGS_CACHE is None:
         from rag_chain import _EMBEDDINGS
         _EMBEDDINGS_CACHE = _EMBEDDINGS
@@ -23,8 +96,10 @@ def get_embeddings():
 
 
 def get_reranker():
-    """Reuses the existing BAAI/bge-reranker-base cross-encoder singleton."""
+    """Returns None in lightweight production mode, or the BGE CrossEncoder singleton locally."""
     global _RERANKER_CACHE
+    if get_settings().use_lightweight_ml:
+        return None
     if _RERANKER_CACHE is None:
         from rag_chain import _RERANKER
         _RERANKER_CACHE = _RERANKER
@@ -166,8 +241,12 @@ class TenantVectorService:
         if not candidates:
             return []
 
-        # Second-stage Cross-Encoder reranking (preserving BAAI/bge-reranker-base pipeline)
+        # Second-stage reranking: lightweight lexical/cosine scorer in constrained prod, BGE CrossEncoder locally
         reranker = get_reranker()
+        if reranker is None:
+            candidates = lightweight_rerank_candidates(query, candidates)
+            return candidates[:rerank_top_k]
+
         pairs = [(query, c["content"]) for c in candidates]
         scores = reranker.predict(pairs)
         for c, sc in zip(candidates, scores):

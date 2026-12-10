@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Upload, FileText, Trash2, RefreshCw, ExternalLink, AlertCircle, Pencil } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Upload, FileText, Trash2, RefreshCw, ExternalLink, AlertCircle, Pencil, Loader2 } from "lucide-react";
 import { apiFetch, getApiOrigin } from "@/lib/api";
 import type { DocumentItem } from "@/lib/types";
 
@@ -22,6 +22,22 @@ export default function DocumentsView({
   const [editFilename, setEditFilename] = useState("");
   const [editCollection, setEditCollection] = useState("");
 
+  const hasPendingDocs = documents.some(
+    (d) => d.status !== "completed" && d.status !== "failed"
+  );
+  const onRefreshRef = useRef(onRefresh);
+  useEffect(() => {
+    onRefreshRef.current = onRefresh;
+  }, [onRefresh]);
+
+  useEffect(() => {
+    if (!hasPendingDocs) return;
+    const timer = setInterval(() => {
+      void onRefreshRef.current();
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [hasPendingDocs]);
+
   async function handleFileUpload(files: FileList | null) {
     if (!files || files.length === 0) return;
     setErrorMsg(null);
@@ -32,11 +48,13 @@ export default function DocumentsView({
       for (const file of Array.from(files)) {
         const fd = new FormData();
         fd.append("workspace_id", workspaceId);
-        fd.append("sync", "true");
+        fd.append("sync", "false");
         fd.append("file", file);
         await apiFetch("/documents/upload", { method: "POST", body: fd });
       }
-      setStatusMsg(`Successfully uploaded and indexed ${files.length} PDF document(s).`);
+      setStatusMsg(
+        `Queued ${files.length} PDF document(s) for background indexing. Status updates automatically.`
+      );
       await onRefresh();
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "Upload failed.");
@@ -52,7 +70,9 @@ export default function DocumentsView({
   }
 
   async function handleRetry(docId: string) {
-    await apiFetch(`/documents/${docId}/retry?sync=true`, { method: "POST" });
+    setErrorMsg(null);
+    await apiFetch(`/documents/${docId}/retry?sync=false`, { method: "POST" });
+    setStatusMsg("Re-queued document for background indexing.");
     await onRefresh();
   }
 
@@ -75,10 +95,23 @@ export default function DocumentsView({
           Private, SHA-256 deduplicated PDF ingestion with isolated ChromaDB vector indexing.
         </p>
 
-        <label className="mt-4 border-2 border-dashed border-blue-400/30 hover:border-[#21d4fd] rounded-2xl p-8 flex flex-col items-center justify-center cursor-pointer transition bg-[#080d19]/50">
-          <Upload className="w-8 h-8 text-[#21d4fd] mb-2" />
+        <label
+          aria-disabled={uploading}
+          className={`mt-4 border-2 border-dashed border-blue-400/30 rounded-2xl p-8 flex flex-col items-center justify-center transition bg-[#080d19]/50 ${
+            uploading
+              ? "opacity-60 cursor-not-allowed pointer-events-none"
+              : "hover:border-[#21d4fd] cursor-pointer"
+          }`}
+        >
+          {uploading ? (
+            <Loader2 className="w-8 h-8 text-[#21d4fd] mb-2 animate-spin" />
+          ) : (
+            <Upload className="w-8 h-8 text-[#21d4fd] mb-2" />
+          )}
           <span className="text-sm font-semibold">
-            {uploading ? "Extracting, chunking, and embedding PDFs..." : "Click or drag PDFs here to upload"}
+            {uploading
+              ? "Uploading PDFs and queuing background indexing..."
+              : "Click or drag PDFs here to upload"}
           </span>
           <span className="text-xs text-[var(--text-secondary)] mt-1">
             Supports academic regulations, syllabi, handbooks &amp; research papers (max 25 MB)
@@ -88,7 +121,10 @@ export default function DocumentsView({
             accept=".pdf,application/pdf"
             multiple
             disabled={uploading}
-            onChange={(e) => handleFileUpload(e.target.files)}
+            onChange={(e) => {
+              void handleFileUpload(e.target.files);
+              e.target.value = "";
+            }}
             className="hidden"
           />
         </label>
@@ -175,7 +211,7 @@ export default function DocumentsView({
 
               <div className="flex items-center gap-2 shrink-0">
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
                     d.status === "completed"
                       ? "bg-emerald-500/15 text-emerald-400"
                       : d.status === "failed"
@@ -183,6 +219,9 @@ export default function DocumentsView({
                       : "bg-blue-500/15 text-[#21d4fd]"
                   }`}
                 >
+                  {d.status !== "completed" && d.status !== "failed" && (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  )}
                   {d.status}
                 </span>
 

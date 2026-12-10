@@ -130,8 +130,12 @@ def answer_with_evidence(
         rerank_top_k=5,
     )
 
-    # Evaluate evidence strength using CrossEncoder sigmoid score [0.0, 1.0] & availability
-    has_strong_evidence = len(retrieved) > 0 and max(r.get("rerank_score", 0.0) for r in retrieved) >= 0.001
+    # Evaluate evidence strength using CrossEncoder sigmoid score (or lightweight lexical/cosine score in prod)
+    max_rerank = max((r.get("rerank_score", 0.0) for r in retrieved), default=0.0)
+    has_strong_evidence = len(retrieved) > 0 and (
+        max_rerank >= 0.001
+        or (query_category == "summarize" and get_settings().use_lightweight_ml)
+    )
 
     if not retrieved or not has_strong_evidence:
         if mode == "strict":

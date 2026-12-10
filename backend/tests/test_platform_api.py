@@ -262,6 +262,70 @@ class TestCampusAssistPlatformV2(unittest.TestCase):
         self.assertEqual(col_type.process_result_value(uid, None), str(uid))
         self.assertIsNone(col_type.process_result_value(None, None))
 
+    def test_lightweight_embeddings_reranking_and_async_upload(self):
+        from backend.core.config import get_settings
+        from backend.services.vector_service import (
+            LightweightHashingEmbeddings,
+            get_embeddings,
+            get_reranker,
+            lightweight_rerank_candidates,
+        )
+
+        # Lightweight embeddings: 384-dim L2-normalized without PyTorch
+        emb = LightweightHashingEmbeddings()
+        vecs = emb.embed_documents(["Minimum attendance requirement is 78 percent."])
+        self.assertEqual(len(vecs[0]), 384)
+        self.assertAlmostEqual(sum(v * v for v in vecs[0]), 1.0, places=4)
+
+        # Lexical + cosine lightweight reranker distinguishes relevant vs unrelated chunks
+        ranked = lightweight_rerank_candidates(
+            "What is the minimum attendance requirement?",
+            [
+                {"content": "Minimum attendance requirement is 78 percent across lectures.", "vector_similarity": 0.4},
+                {"content": "Particle swarm optimization covers metaheuristic search.", "vector_similarity": 0.2},
+            ],
+        )
+        self.assertGreaterEqual(ranked[0]["rerank_score"], 0.001)
+
+        unrelated = lightweight_rerank_candidates(
+            "What is the campus cafeteria menu on Fridays?",
+            [{"content": "Course CS401 passing threshold is 45 percent.", "vector_similarity": 0.1}],
+        )
+        self.assertLess(unrelated[0]["rerank_score"], 0.001)
+
+        # LIGHTWEIGHT_EMBEDDINGS=true skips loading SentenceTransformer/CrossEncoder
+        prev = os.environ.get("LIGHTWEIGHT_EMBEDDINGS")
+        try:
+            os.environ["LIGHTWEIGHT_EMBEDDINGS"] = "true"
+            self.assertTrue(get_settings().use_lightweight_ml)
+            self.assertIsInstance(get_embeddings(), LightweightHashingEmbeddings)
+            self.assertIsNone(get_reranker())
+        finally:
+            if prev is None:
+                os.environ.pop("LIGHTWEIGHT_EMBEDDINGS", None)
+            else:
+                os.environ["LIGHTWEIGHT_EMBEDDINGS"] = prev
+
+        # Async upload (sync=false) returns HTTP 202 immediately
+        r_sig = self.client.post(
+            "/api/v1/auth/signup",
+            json={"email": "async_upload@university.edu", "password": "StrongPassword123!", "full_name": "Async Student"},
+        )
+        self.assertEqual(r_sig.status_code, 201)
+        tok = r_sig.json()["access_token"]
+        ws_id = r_sig.json()["default_workspace_id"]
+        hdrs = {"Authorization": f"Bearer {tok}"}
+
+        pdf = build_pdf_bytes("ASYNC TEST PDF", ["Attendance rule is 78 percent."])
+        r_async = self.client.post(
+            "/api/v1/documents/upload",
+            headers=hdrs,
+            data={"workspace_id": ws_id, "sync": "false"},
+            files={"file": ("Async_2026.pdf", pdf, "application/pdf")},
+        )
+        self.assertEqual(r_async.status_code, 202, r_async.text)
+        self.assertEqual(self.client.delete("/api/v1/auth/me", headers=hdrs).status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

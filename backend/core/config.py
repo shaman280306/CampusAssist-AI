@@ -91,6 +91,7 @@ class Settings:
     MAX_UPLOAD_BYTES: int = int(os.getenv("MAX_UPLOAD_BYTES", str(25 * 1024 * 1024)))
     MAX_DOCS_PER_USER: int = int(os.getenv("MAX_DOCS_PER_USER", "100"))
     MAX_AI_REQUESTS_PER_HOUR: int = int(os.getenv("MAX_AI_REQUESTS_PER_HOUR", "120"))
+    LIGHTWEIGHT_EMBEDDINGS: str = os.getenv("LIGHTWEIGHT_EMBEDDINGS", "").strip().lower()
 
     def __init__(self):
         os.makedirs(self.DATA_DIR, exist_ok=True)
@@ -103,6 +104,16 @@ class Settings:
         )
         cors_raw = os.getenv("CORS_ORIGINS", default_cors)
         self.CORS_ORIGINS = [o.strip() for o in cors_raw.split(",") if o.strip() and o.strip() != "*"]
+
+    @property
+    def use_lightweight_ml(self) -> bool:
+        """Avoid loading heavy PyTorch/Transformer models in constrained production runtimes."""
+        flag = os.getenv("LIGHTWEIGHT_EMBEDDINGS", self.LIGHTWEIGHT_EMBEDDINGS).strip().lower()
+        if flag in {"1", "true", "yes"}:
+            return True
+        if flag in {"0", "false", "no"}:
+            return False
+        return os.getenv("APP_ENV", self.APP_ENV).strip().lower() == "production"
 
     @property
     def is_groq_configured(self) -> bool:
