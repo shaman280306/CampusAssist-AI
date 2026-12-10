@@ -2,46 +2,74 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_DB: campusassist
-      POSTGRES_USER: campusassist
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_in_prod}
+      POSTGRES_DB: ${POSTGRES_DB:-campusassist}
+      POSTGRES_USER: ${POSTGRES_USER:-campusassist_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campusassist_admin_dev}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./backend/migrations/001_postgres_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+      - ./backend/migrations/001_postgres_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./backend/migrations/002_compose_app_role.sql:/docker-entrypoint-initdb.d/02-app-role.sql:ro
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-campusassist_admin} -d ${POSTGRES_DB:-campusassist}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      APP_ENV: production
-      DATABASE_URL: postgresql://campusassist:${POSTGRES_PASSWORD:-changeme_in_prod}@postgres:5432/campusassist
-      GROQ_API_KEY: ${GROQ_API_KEY}
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgresql+psycopg2://campusassist_app:${POSTGRES_APP_PASSWORD:-campusassist_app_dev}@postgres:5432/${POSTGRES_DB:-campusassist}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      VECTOR_PROVIDER: ${VECTOR_PROVIDER:-chroma}
+      HF_HOME: /cache/huggingface
     volumes:
       - chroma_data:/app/rag-chatbot/chroma_db
       - private_storage:/app/backend/storage/private
+      - hf_cache:/cache/huggingface
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
 volumes:
   pgdata:
   chroma_data:
   private_storage:
+  hf_cache:
