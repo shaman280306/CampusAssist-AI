@@ -1,5 +1,5 @@
-from sqlalchemy import create_engine, event
-from sqlalchemy.orm import sessionmaker, DeclarativeBase
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.orm import sessionmaker, DeclarativeBase, Session
 from backend.core.config import get_settings
 
 
@@ -39,6 +39,18 @@ if database_url.startswith("sqlite"):
         cursor.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@event.listens_for(Session, "after_begin")
+def _apply_postgresql_rls_on_begin(session, transaction, connection):
+    """Re-apply transaction-local tenant identity across commit/refresh boundaries."""
+    if connection.dialect.name == "postgresql":
+        uid = session.info.get("rls_user_id")
+        if uid:
+            connection.execute(
+                text("SELECT set_config('app.current_user_id', :uid, true)"),
+                {"uid": str(uid)},
+            )
 
 
 def get_db():

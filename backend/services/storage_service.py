@@ -26,7 +26,7 @@ class PrivateStorageService:
 
     def store_bytes(self, user_id: str, document_id: str, filename: str, raw_bytes: bytes) -> str:
         safe_name = sanitize_filename(filename)
-        storage_key = f"{user_id}/{document_id}/{safe_name}"
+        storage_key = f"{str(user_id)}/{str(document_id)}/{safe_name}"
         target_path = self._resolve_safe_path(storage_key)
         target_path.parent.mkdir(parents=True, exist_ok=True)
         with open(target_path, "wb") as f:
@@ -57,7 +57,7 @@ class PrivateStorageService:
             return False
 
     def delete_user_directory(self, user_id: str) -> None:
-        user_dir = self._resolve_safe_path(user_id)
+        user_dir = self._resolve_safe_path(str(user_id))
         if user_dir.exists() and user_dir.is_dir():
             shutil.rmtree(user_dir, ignore_errors=True)
 

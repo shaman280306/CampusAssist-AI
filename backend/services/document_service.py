@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from backend.core.config import get_settings
 from backend.core.security import sanitize_filename, validate_pdf_bytes
-from backend.core.dependencies import log_audit_event, record_usage
+from backend.core.dependencies import log_audit_event, record_usage, set_rls_user_context
 from backend.db.database import SessionLocal
 from backend.db.models import Document, DocumentChunk, DocumentProcessingJob
 from backend.services.storage_service import storage_service
@@ -98,16 +98,16 @@ def create_and_queue_document(
     record_usage(db, owner_id, "document_upload", storage_bytes=len(raw_bytes))
 
     if process_sync or background_tasks is None:
-        process_document_job(doc.id, job.id)
+        process_document_job(str(doc.id), str(job.id), owner_id=str(owner_id))
         db.refresh(doc)
         db.refresh(job)
     else:
-        background_tasks.add_task(process_document_job, doc.id, job.id)
+        background_tasks.add_task(process_document_job, str(doc.id), str(job.id), str(owner_id))
 
     return doc, job
 
 
-def process_document_job(document_id: str, job_id: str) -> None:
+def process_document_job(document_id: str, job_id: str, owner_id: str | None = None) -> None:
     """
     Executes the full PDF processing lifecycle with genuine status updates:
     validating -> extracting -> chunking -> embedding -> indexing -> completed (or failed).
@@ -115,10 +115,13 @@ def process_document_job(document_id: str, job_id: str) -> None:
     """
     db = SessionLocal()
     try:
-        doc = db.query(Document).filter(Document.id == document_id).first()
-        job = db.query(DocumentProcessingJob).filter(DocumentProcessingJob.id == job_id).first()
+        if owner_id:
+            set_rls_user_context(db, owner_id)
+        doc = db.query(Document).filter(Document.id == str(document_id)).first()
+        job = db.query(DocumentProcessingJob).filter(DocumentProcessingJob.id == str(job_id)).first()
         if not doc or not job:
             return
+        set_rls_user_context(db, doc.owner_id)
 
         # Idempotency guard: do not double-index completed docs
         if doc.status == "completed" and doc.chunk_count > 0:

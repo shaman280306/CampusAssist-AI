@@ -77,12 +77,12 @@ class TenantVectorService:
         texts = [c["content"] for c in chunks]
         vectors = embeddings_model.embed_documents(texts)
 
-        ids = [f"{document_id}_{c['chunk_index']}" for c in chunks]
+        ids = [f"{str(document_id)}_{c['chunk_index']}" for c in chunks]
         metadatas = [
             {
-                "owner_id": owner_id,
-                "workspace_id": workspace_id,
-                "document_id": document_id,
+                "owner_id": str(owner_id),
+                "workspace_id": str(workspace_id),
+                "document_id": str(document_id),
                 "source": filename,
                 "page": int(c["page_number"]) if c["page_number"] is not None else -1,
                 "chunk_index": int(c["chunk_index"]),
@@ -111,14 +111,15 @@ class TenantVectorService:
             return []
 
         # Build strict Chroma `where` filter enforcing owner_id
-        conditions = [{"owner_id": owner_id}]
+        conditions = [{"owner_id": str(owner_id)}]
         if workspace_id:
-            conditions.append({"workspace_id": workspace_id})
+            conditions.append({"workspace_id": str(workspace_id)})
         if document_ids:
-            if len(document_ids) == 1:
-                conditions.append({"document_id": document_ids[0]})
+            doc_id_strs = [str(d) for d in document_ids]
+            if len(doc_id_strs) == 1:
+                conditions.append({"document_id": doc_id_strs[0]})
             else:
-                conditions.append({"document_id": {"$in": document_ids}})
+                conditions.append({"document_id": {"$in": doc_id_strs}})
 
         where_filter = conditions[0] if len(conditions) == 1 else {"$and": conditions}
 
@@ -146,7 +147,7 @@ class TenantVectorService:
         candidates = []
         for text, meta, dist in zip(docs, metas, dists):
             # Defense in depth: re-verify owner_id in Python even after Chroma filter
-            if not meta or meta.get("owner_id") != owner_id:
+            if not meta or meta.get("owner_id") != str(owner_id):
                 continue
             raw_page = meta.get("page", -1)
             page_num = (int(raw_page) + 1) if isinstance(raw_page, int) and raw_page >= 0 else None
@@ -179,7 +180,7 @@ class TenantVectorService:
         """Deletes only the specified user's document vectors from ChromaDB."""
         col = self._get_collection()
         res = col.get(
-            where={"$and": [{"owner_id": owner_id}, {"document_id": document_id}]},
+            where={"$and": [{"owner_id": str(owner_id)}, {"document_id": str(document_id)}]},
             include=[],
         )
         ids = res.get("ids", [])
@@ -190,7 +191,7 @@ class TenantVectorService:
     def delete_user_vectors(self, owner_id: str) -> int:
         """Deletes all vectors belonging to a user (e.g., on account deletion)."""
         col = self._get_collection()
-        res = col.get(where={"owner_id": owner_id}, include=[])
+        res = col.get(where={"owner_id": str(owner_id)}, include=[])
         ids = res.get("ids", [])
         if ids:
             col.delete(ids=ids)

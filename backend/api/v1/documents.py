@@ -3,7 +3,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.core.dependencies import get_current_user, require_workspace_access, log_audit_event
+from backend.core.dependencies import get_current_user, require_workspace_access, log_audit_event, set_rls_user_context
 from backend.core.security import create_signed_file_token, verify_signed_file_token, sanitize_filename
 from backend.db.database import get_db
 from backend.db.models import User, Document, DocumentChunk, DocumentProcessingJob
@@ -152,6 +152,7 @@ def download_private_document(
     """Serves private PDF only with valid short-lived HMAC signed token bound to owning user."""
     if not verify_signed_file_token(document_id, uid, token):
         raise HTTPException(status_code=403, detail="Invalid or expired signed document access token.")
+    set_rls_user_context(db, uid)
     doc = db.query(Document).filter(Document.id == document_id, Document.owner_id == uid).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
@@ -195,11 +196,11 @@ def retry_document_processing(
     db.commit()
     db.refresh(job)
     if sync:
-        process_document_job(doc.id, job.id)
+        process_document_job(str(doc.id), str(job.id), owner_id=str(current_user.id))
         db.refresh(doc)
         db.refresh(job)
     else:
-        background_tasks.add_task(process_document_job, doc.id, job.id)
+        background_tasks.add_task(process_document_job, str(doc.id), str(job.id), str(current_user.id))
     return _serialize_doc(doc, job)
 
 

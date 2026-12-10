@@ -14,8 +14,12 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 def set_rls_user_context(db: Session, user_id: str | None) -> None:
     """Propagate authenticated tenant identity to PostgreSQL session for RLS enforcement."""
-    if user_id and db.bind is not None and db.bind.dialect.name == "postgresql":
-        db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(user_id)})
+    if not user_id:
+        return
+    uid_str = str(user_id)
+    db.info["rls_user_id"] = uid_str
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": uid_str})
 
 
 def get_current_user(
@@ -126,9 +130,10 @@ def record_usage(
     storage_bytes: int = 0,
     start_time: float | None = None,
 ):
+    set_rls_user_context(db, owner_id)
     latency_ms = int((time.time() - start_time) * 1000) if start_time else 0
     rec = UsageRecord(
-        owner_id=owner_id,
+        owner_id=str(owner_id),
         action_type=action_type,
         tokens_used=tokens_used,
         storage_bytes=storage_bytes,
